@@ -28,14 +28,15 @@ This repository hosts two Spring Boot applications and one TypeScript web UI for
 
 - **Artifact & Port**: `proposal-assistant-service`, context path `/proposal-assistant-service`. Runs on port `8081` (`SERVER_PORT` override supported).
 - **Endpoints**:
-  - `GET /ask?question=...&chatId=...` (`AssistantController`) – synchronous Q&A; requires `X-User-Id` UUID header.
-  - `GET /ask/stream?question=...&chatId=...` (`AssistantController`) – NDJSON streaming (`application/x-ndjson`, `Flux<AnswerStreamEvent>`); requires `X-User-Id` UUID header.
+  - `GET /ask?question=...&chatId=...` (`AssistantController`) – synchronous Q&A; requires `X-User-Id` UUID header. May return `pendingToolCalls` when `createProposal` waits for confirmation.
+  - `POST /ask/decisions` (`AssistantController`) – allow/deny paused tool calls (`ToolCallDecisionsRequest`); requires `X-User-Id` UUID header.
+  - `GET /ask/stream?question=...&chatId=...` (`AssistantController`) – NDJSON streaming (`application/x-ndjson`, `Flux<AnswerStreamEvent>`); requires `X-User-Id` UUID header. Final event may include `pendingToolCalls`.
   - `POST /embeddings` (`EmbeddingController`) – async (`@Async`, `202 Accepted`) ingestion of `List<EmbeddingDocumentRequest>` into `VectorStore`.
   - `GET /users` (`ChatDirectoryController`) – lists demo financial advisors.
   - `GET /chats` (`ChatDirectoryController`) – lists chat summaries for `X-User-Id`.
   - `GET /chats/{chatId}` (`ChatDirectoryController`) – returns message history for `X-User-Id` and `chatId`.
 - **Spring AI Configuration (`AssistantConfiguration`)**:
-  - `proposalAssistantChatClient`: uses `AssistantConstants.ASSISTANT_SYSTEM_PROMPT`, `QuestionAnswerAdvisor`, JDBC session memory (`SessionService` from `spring-ai-starter-model-session-jdbc`, `SessionAdvisors` with `EventFilter.lastN(20)`, scoped by `SessionAdvisors.session(chatId)`), and `SyncMcpToolCallbackProvider` via `defaultTools`.
+  - `proposalAssistantChatClient`: uses `AssistantConstants.ASSISTANT_SYSTEM_PROMPT`, `QuestionAnswerAdvisor`, `ToolIterationLoggingAdvisor` (order inside `ToolCallingAdvisor`), JDBC session memory (`SessionService` from `spring-ai-starter-model-session-jdbc`, `SessionAdvisors` with `EventFilter.lastN(20)` at `ToolCallingAdvisor.DEFAULT_ORDER + 100` so memory stays inside the tool loop, scoped by `SessionAdvisors.session(chatId)`), and `SyncMcpToolCallbackProvider` via `defaultTools`. `createProposal` requires human confirmation via `spring.ai.tools.confirmation.tools` plus a `ToolCallConfirmationPolicy` bean.
   - `summarizeClient`: uses `AssistantConstants.SUMMARY_SYSTEM_PROMPT` to generate short chat titles (max 60 characters).
 - **Profiles**:
   - `ollama`: `llama3.2:3b` chat + `nomic-embed-text` (768 dimensions, `vector_store_small`).
@@ -72,6 +73,7 @@ This repository hosts two Spring Boot applications and one TypeScript web UI for
 
 - **Java**: Java 25 records and syntax, `@NullMarked` / `@Nullable` (JSpecify), `@RequiredArgsConstructor` constructor injection, `@Slf4j` logging, MapStruct `1.6.3` mappers.
 - **UI**: Strict TypeScript (`npm run type-check`) and Vitest coverage gates (`npm run test:ci`).
+- **Git / PRs**: Do **not** add `Co-authored-by` trailers (including Cursor / `cursoragent@cursor.com`) to commits, PR descriptions, or squash-merge messages.
 
 ## Communication Style
 Enforce strict Controlled Technical Language across all responses:

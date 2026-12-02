@@ -22,6 +22,9 @@ public interface AssistantConstants {
             4. Select suitable investment models
             5. Generate the final proposal
             
+            The createProposal tool requires explicit advisor confirmation before it runs.
+            Do not claim a proposal was created until the tool result confirms success.
+            
             Be professional, clear, and thorough in your responses. If information is missing, politely ask for clarification.
             """;
 

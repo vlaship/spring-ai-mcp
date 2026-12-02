@@ -4,8 +4,9 @@ import static dev.vlaship.ai.proposal.assistant.AssistantConstants.USER_HEADER;
 
 import dev.vlaship.ai.proposal.assistant.dto.AnswerResponse;
 import dev.vlaship.ai.proposal.assistant.dto.AnswerStreamEvent;
-// Removed Dog imports - using MCP tools for proposal data
+import dev.vlaship.ai.proposal.assistant.dto.ToolCallDecisionsRequest;
 import dev.vlaship.ai.proposal.assistant.service.ChatAssistantService;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
@@ -13,6 +14,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -34,8 +37,15 @@ public class AssistantController {
             @RequestParam("question") @NotBlank String question,
             @RequestParam(value = "chatId", required = false) UUID chatId
     ) {
-        var result = chatAssistantService.ask(userId, question, chatId);
-        return ResponseEntity.ok(new AnswerResponse(result.chatId(), result.answer()));
+        return ResponseEntity.ok(chatAssistantService.ask(userId, question, chatId));
+    }
+
+    @PostMapping("/ask/decisions")
+    ResponseEntity<AnswerResponse> decide(
+            @RequestHeader(USER_HEADER) @NotNull UUID userId,
+            @Valid @RequestBody ToolCallDecisionsRequest request
+    ) {
+        return ResponseEntity.ok(chatAssistantService.decide(userId, request));
     }
 
     @GetMapping(value = "/ask/stream", produces = MediaType.APPLICATION_NDJSON_VALUE)

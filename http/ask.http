@@ -29,6 +29,22 @@ GET {{ASSISTANT_URL}}/ask/stream?question={{QUESTION2}}
 X-User-Id: {{USER_ID}}
 Accept: application/x-ndjson
 
+### Confirm or deny a paused createProposal tool call
+# Replace key with the pendingToolCalls[].key from /ask or /ask/stream.
+POST {{ASSISTANT_URL}}/ask/decisions
+X-User-Id: {{USER_ID}}
+Content-Type: application/json
+
+{
+  "chatId": "{{CHAT_ID}}",
+  "decisions": [
+    {
+      "key": "call_1",
+      "allow": true
+    }
+  ]
+}
+
 ### Embed financial strategy documents
 POST {{ASSISTANT_URL}}/embeddings
 Content-Type: application/json

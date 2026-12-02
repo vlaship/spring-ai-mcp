@@ -3,6 +3,9 @@ package dev.vlaship.ai.proposal.assistant.service;
 import dev.vlaship.ai.proposal.assistant.AssistantConstants;
 import dev.vlaship.ai.proposal.assistant.dto.AnswerResponse;
 import dev.vlaship.ai.proposal.assistant.dto.AnswerStreamEvent;
+import dev.vlaship.ai.proposal.assistant.dto.PendingToolCallResponse;
+import dev.vlaship.ai.proposal.assistant.dto.ToolCallDecisionRequest;
+import dev.vlaship.ai.proposal.assistant.dto.ToolCallDecisionsRequest;
 import dev.vlaship.ai.proposal.assistant.model.Chat;
 import dev.vlaship.ai.proposal.assistant.repository.ChatRepository;
 
@@ -11,10 +14,23 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.mcp.SyncMcpToolCallbackProvider;
+import org.springframework.ai.model.tool.ToolCallDecision;
+import org.springframework.ai.model.tool.ToolCallDecisions;
+import org.springframework.ai.model.tool.ToolCallingChatOptions;
+import org.springframework.ai.model.tool.ToolCallingManager;
+import org.springframework.ai.model.tool.ToolExecutionResult;
 import org.springframework.ai.session.advisor.SessionAdvisors;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -30,6 +46,9 @@ public class ChatAssistantService {
     private final ChatClient summarizeClient;
     private final ChatRepository chatRepository;
     private final ChatDirectoryService chatDirectoryService;
+    private final PendingToolConfirmationStore pendingToolConfirmationStore;
+    private final ToolCallingManager toolCallingManager;
+    private final SyncMcpToolCallbackProvider syncMcpToolCallbackProvider;
 
     @Transactional
     public AnswerResponse ask(UUID userId, String question, @Nullable UUID chatId) {
@@ -39,14 +58,65 @@ public class ChatAssistantService {
         var resolvedChat = resolveChat(chatId, userId);
         var resolvedChatId = Objects.requireNonNull(resolvedChat.chatId());
 
-        var answer = proposalAssistantChatClient
+        var chatResponse = proposalAssistantChatClient
                 .prompt()
                 .user(sanitizedQuestion)
                 .advisors(SessionAdvisors.session(resolvedChatId.toString()))
                 .call()
-                .content();
+                .chatResponse();
 
-        return finalizeAnswer(resolvedChat, sanitizedQuestion, answer);
+        return toAnswerResponse(userId, resolvedChat, sanitizedQuestion, chatResponse);
+    }
+
+    @Transactional
+    public AnswerResponse decide(UUID userId, ToolCallDecisionsRequest request) {
+        var chatId = request.chatId();
+        log.debug("Processing tool-call decisions for userId={} chatId={}", userId, chatId);
+
+        var pending = pendingToolConfirmationStore.find(userId, chatId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "No pending tool confirmation for chatId=" + chatId
+                ));
+
+        var chat = chatDirectoryService.findChat(userId, chatId);
+        var decisions = toToolCallDecisions(request.decisions());
+        var options = toolCallingOptions();
+
+        ToolExecutionResult executionResult;
+        try {
+            executionResult = toolCallingManager.executeToolCalls(
+                    new Prompt(List.of(), options),
+                    pending.reply(),
+                    decisions
+            );
+        } catch (RuntimeException ex) {
+            log.error("Failed to apply tool-call decisions for chatId={}", chatId, ex);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
+        }
+
+        pendingToolConfirmationStore.remove(chatId);
+
+        var history = executionResult.conversationHistory();
+        if (history.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Empty tool execution history");
+        }
+
+        if (executionResult.returnDirect()) {
+            var generations = ToolExecutionResult.buildGenerations(executionResult);
+            var directAnswer = generations.isEmpty() ? null : generations.getFirst().getOutput().getText();
+            return finalizeAnswer(chat, "", directAnswer);
+        }
+
+        var chatResponse = proposalAssistantChatClient
+                .prompt()
+                .messages(history.getLast())
+                .options(options.mutate())
+                .advisors(SessionAdvisors.session(chatId.toString()))
+                .call()
+                .chatResponse();
+
+        return toAnswerResponse(userId, chat, "", chatResponse);
     }
 
     public Flux<AnswerStreamEvent> askStream(UUID userId, String question, @Nullable UUID chatId) {
@@ -56,22 +126,41 @@ public class ChatAssistantService {
         var resolvedChat = resolveChat(chatId, userId);
         var resolvedChatId = Objects.requireNonNull(resolvedChat.chatId());
         var builder = new StringBuilder();
+        var lastResponse = new java.util.concurrent.atomic.AtomicReference<ChatResponse>();
 
         var stream = proposalAssistantChatClient
                 .prompt()
                 .user(sanitizedQuestion)
                 .advisors(SessionAdvisors.session(resolvedChatId.toString()))
                 .stream()
-                .content();
+                .chatResponse();
 
         var deltas = stream
-                .filter(StringUtils::isNotEmpty)
-                .map(chunk -> {
-                    builder.append(chunk);
-                    return AnswerStreamEvent.delta(resolvedChatId, chunk);
+                .doOnNext(lastResponse::set)
+                .mapNotNull(chatResponse -> {
+                    var awaiting = ToolCallDecisions.awaitingDecision(chatResponse);
+                    if (!awaiting.isEmpty()) {
+                        // Keep the paused reply; the completion stage emits the pending event.
+                        return null;
+                    }
+                    var text = extractText(chatResponse);
+                    if (StringUtils.isEmpty(text)) {
+                        return null;
+                    }
+                    builder.append(text);
+                    return AnswerStreamEvent.delta(resolvedChatId, text);
                 });
 
         var completion = Mono.fromCallable(() -> {
+            var chatResponse = lastResponse.get();
+            if (chatResponse != null) {
+                var awaiting = ToolCallDecisions.awaitingDecision(chatResponse);
+                if (!awaiting.isEmpty()) {
+                    pendingToolConfirmationStore.put(userId, resolvedChatId, chatResponse);
+                    return AnswerStreamEvent.pending(resolvedChatId, toPendingToolCalls(chatResponse, awaiting));
+                }
+            }
+
             var finalAnswer = builder.toString();
             finalizeAnswer(resolvedChat, sanitizedQuestion, finalAnswer);
             return AnswerStreamEvent.completed(resolvedChatId, finalAnswer);
@@ -90,6 +179,72 @@ public class ChatAssistantService {
                 });
     }
 
+    private AnswerResponse toAnswerResponse(
+            UUID userId,
+            Chat resolvedChat,
+            String sanitizedQuestion,
+            @Nullable ChatResponse chatResponse
+    ) {
+        var resolvedChatId = Objects.requireNonNull(resolvedChat.chatId());
+        if (chatResponse == null) {
+            return AnswerResponse.completed(resolvedChatId, null);
+        }
+
+        var awaiting = ToolCallDecisions.awaitingDecision(chatResponse);
+        if (!awaiting.isEmpty()) {
+            pendingToolConfirmationStore.put(userId, resolvedChatId, chatResponse);
+            return AnswerResponse.pending(resolvedChatId, toPendingToolCalls(chatResponse, awaiting));
+        }
+
+        return finalizeAnswer(resolvedChat, sanitizedQuestion, extractText(chatResponse));
+    }
+
+    private List<PendingToolCallResponse> toPendingToolCalls(ChatResponse chatResponse, List<String> awaiting) {
+        var message = chatResponse.getResult().getOutput();
+        var keys = ToolCallDecisions.toolCallKeys(message);
+        var toolCalls = message.getToolCalls();
+        var awaitingSet = List.copyOf(awaiting);
+
+        var pending = new ArrayList<PendingToolCallResponse>(toolCalls.size());
+        for (int i = 0; i < toolCalls.size(); i++) {
+            var key = keys.get(i);
+            var toolCall = toolCalls.get(i);
+            pending.add(new PendingToolCallResponse(
+                    key,
+                    toolCall.name(),
+                    toolCall.arguments(),
+                    awaitingSet.contains(key)
+            ));
+        }
+        return pending;
+    }
+
+    private ToolCallDecisions toToolCallDecisions(List<ToolCallDecisionRequest> decisions) {
+        var mapped = decisions.stream()
+                .map(decision -> Boolean.TRUE.equals(decision.allow())
+                        ? ToolCallDecision.allow(decision.key())
+                        : StringUtils.isBlank(decision.message())
+                        ? ToolCallDecision.deny(decision.key())
+                        : ToolCallDecision.deny(decision.key(), decision.message()))
+                .toArray(ToolCallDecision[]::new);
+        return ToolCallDecisions.of(mapped);
+    }
+
+    private ToolCallingChatOptions toolCallingOptions() {
+        return ToolCallingChatOptions.builder()
+                .toolCallbacks(List.of(syncMcpToolCallbackProvider.getToolCallbacks()))
+                .build();
+    }
+
+    @Nullable
+    private String extractText(@Nullable ChatResponse chatResponse) {
+        if (chatResponse == null || chatResponse.getResult() == null) {
+            return null;
+        }
+        AssistantMessage output = chatResponse.getResult().getOutput();
+        return output != null ? output.getText() : null;
+    }
+
     private Chat resolveChat(@Nullable UUID chatId, UUID userId) {
         if (chatId == null) {
             var chat = Chat.newChat(userId);
@@ -104,7 +259,7 @@ public class ChatAssistantService {
     private AnswerResponse finalizeAnswer(Chat resolvedChat, String sanitizedQuestion, @Nullable String answer) {
         var resolvedChatId = Objects.requireNonNull(resolvedChat.chatId());
         if (StringUtils.isBlank(answer)) {
-            return new AnswerResponse(resolvedChatId, null);
+            return AnswerResponse.completed(resolvedChatId, null);
         }
 
         var chatToSave = resolvedChat;
@@ -120,7 +275,7 @@ public class ChatAssistantService {
             chatRepository.save(chatToSave);
         }
 
-        return new AnswerResponse(resolvedChatId, answer);
+        return AnswerResponse.completed(resolvedChatId, answer);
     }
 
     @Nullable

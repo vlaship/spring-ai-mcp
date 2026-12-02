@@ -1,6 +1,8 @@
 package dev.vlaship.ai.proposal.assistant.service;
 
 import dev.vlaship.ai.proposal.assistant.dto.AnswerStreamEvent;
+import dev.vlaship.ai.proposal.assistant.dto.ToolCallDecisionRequest;
+import dev.vlaship.ai.proposal.assistant.dto.ToolCallDecisionsRequest;
 import dev.vlaship.ai.proposal.assistant.model.Chat;
 import dev.vlaship.ai.proposal.assistant.repository.ChatRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -11,15 +13,34 @@ import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.ToolResponseMessage;
+import org.springframework.ai.chat.metadata.ChatResponseMetadata;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.mcp.SyncMcpToolCallbackProvider;
+import org.springframework.ai.model.tool.ToolCallDecision;
+import org.springframework.ai.model.tool.ToolCallDecisions;
+import org.springframework.ai.model.tool.ToolCallingManager;
+import org.springframework.ai.model.tool.ToolExecutionResult;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -38,6 +59,15 @@ class ChatAssistantServiceTest {
     @Mock
     private ChatDirectoryService chatDirectoryService;
 
+    @Mock
+    private PendingToolConfirmationStore pendingToolConfirmationStore;
+
+    @Mock
+    private ToolCallingManager toolCallingManager;
+
+    @Mock
+    private SyncMcpToolCallbackProvider syncMcpToolCallbackProvider;
+
     private ChatAssistantService service;
 
     @BeforeEach
@@ -46,7 +76,10 @@ class ChatAssistantServiceTest {
                 proposalAssistantChatClient,
                 summarizeClient,
                 chatRepository,
-                chatDirectoryService
+                chatDirectoryService,
+                pendingToolConfirmationStore,
+                toolCallingManager,
+                syncMcpToolCallbackProvider
         );
     }
 
@@ -55,11 +88,12 @@ class ChatAssistantServiceTest {
         var userId = UUID.randomUUID();
         var chatId = UUID.randomUUID();
         var savedChat = new Chat(chatId, userId, null, Instant.now());
+        var chatResponse = textResponse("Recommended Moderate Portfolio");
 
         when(chatRepository.save(any(Chat.class))).thenReturn(savedChat);
         when(proposalAssistantChatClient.prompt().user(anyString())
-                .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any()).call().content())
-                .thenReturn("Recommended Moderate Portfolio");
+                .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any()).call().chatResponse())
+                .thenReturn(chatResponse);
         when(summarizeClient.prompt(anyString()).call().content())
                 .thenReturn("Moderate Portfolio Plan");
 
@@ -67,7 +101,106 @@ class ChatAssistantServiceTest {
 
         assertThat(response.chatId()).isEqualTo(chatId);
         assertThat(response.answer()).isEqualTo("Recommended Moderate Portfolio");
+        assertThat(response.pendingToolCalls()).isNull();
         verify(chatRepository).save(savedChat.withTitle("Moderate Portfolio Plan"));
+    }
+
+    @Test
+    void askReturnsPendingToolCallsWhenConfirmationRequired() {
+        var userId = UUID.randomUUID();
+        var chatId = UUID.randomUUID();
+        var savedChat = new Chat(chatId, userId, "Existing", Instant.now());
+        var toolCall = new AssistantMessage.ToolCall("call_1", "function", "createProposal", "{\"amount\":50000}");
+        var assistant = AssistantMessage.builder()
+                .content("")
+                .toolCalls(List.of(toolCall))
+                .build();
+        var chatResponse = ChatResponse.builder()
+                .generations(List.of(new Generation(assistant)))
+                .metadata(ChatResponseMetadata.builder()
+                        .metadata(Map.of(ToolCallDecisions.AWAITING_DECISION_METADATA_KEY, List.of("call_1")))
+                        .build())
+                .build();
+
+        when(chatDirectoryService.findChat(userId, chatId)).thenReturn(savedChat);
+        when(proposalAssistantChatClient.prompt().user(anyString())
+                .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any()).call().chatResponse())
+                .thenReturn(chatResponse);
+
+        var response = service.ask(userId, "Create the proposal", chatId);
+
+        assertThat(response.answer()).isNull();
+        assertThat(response.pendingToolCalls()).hasSize(1);
+        assertThat(response.pendingToolCalls().getFirst().key()).isEqualTo("call_1");
+        assertThat(response.pendingToolCalls().getFirst().name()).isEqualTo("createProposal");
+        assertThat(response.pendingToolCalls().getFirst().requiresConfirmation()).isTrue();
+        verify(pendingToolConfirmationStore).put(userId, chatId, chatResponse);
+    }
+
+    @Test
+    void decideAllowsPendingToolCallAndContinues() {
+        var userId = UUID.randomUUID();
+        var chatId = UUID.randomUUID();
+        var chat = new Chat(chatId, userId, "Existing", Instant.now());
+        var toolCall = new AssistantMessage.ToolCall("call_1", "function", "createProposal", "{}");
+        var pausedAssistant = AssistantMessage.builder()
+                .content("")
+                .toolCalls(List.of(toolCall))
+                .build();
+        var paused = ChatResponse.builder()
+                .generations(List.of(new Generation(pausedAssistant)))
+                .metadata(ChatResponseMetadata.builder()
+                        .metadata(Map.of(ToolCallDecisions.AWAITING_DECISION_METADATA_KEY, List.of("call_1")))
+                        .build())
+                .build();
+        var toolResultMessage = ToolResponseMessage.builder()
+                .responses(List.of(new ToolResponseMessage.ToolResponse(
+                        "call_1", "createProposal", "{\"id\":\"P1\"}"
+                )))
+                .build();
+        var executionResult = ToolExecutionResult.builder()
+                .conversationHistory(List.of(pausedAssistant, toolResultMessage))
+                .build();
+        var continued = textResponse("Proposal P1 created");
+
+        when(pendingToolConfirmationStore.find(userId, chatId))
+                .thenReturn(Optional.of(new PendingToolConfirmationStore.PendingConfirmation(userId, chatId, paused)));
+        when(chatDirectoryService.findChat(userId, chatId)).thenReturn(chat);
+        when(syncMcpToolCallbackProvider.getToolCallbacks()).thenReturn(new ToolCallback[0]);
+        when(toolCallingManager.executeToolCalls(any(Prompt.class), eq(paused), any(ToolCallDecisions.class)))
+                .thenReturn(executionResult);
+        when(proposalAssistantChatClient.prompt()
+                .messages(ArgumentMatchers.<Message>any())
+                .options(any())
+                .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any())
+                .call()
+                .chatResponse())
+                .thenReturn(continued);
+
+        var response = service.decide(userId, new ToolCallDecisionsRequest(
+                chatId,
+                List.of(new ToolCallDecisionRequest("call_1", true, null))
+        ));
+
+        assertThat(response.answer()).isEqualTo("Proposal P1 created");
+        verify(pendingToolConfirmationStore).remove(chatId);
+        verify(toolCallingManager).executeToolCalls(
+                any(Prompt.class),
+                eq(paused),
+                eq(ToolCallDecisions.of(ToolCallDecision.allow("call_1")))
+        );
+    }
+
+    @Test
+    void decideThrowsWhenNoPendingConfirmation() {
+        var userId = UUID.randomUUID();
+        var chatId = UUID.randomUUID();
+        when(pendingToolConfirmationStore.find(userId, chatId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.decide(userId, new ToolCallDecisionsRequest(
+                chatId,
+                List.of(new ToolCallDecisionRequest("call_1", true, null))
+        ))).isInstanceOf(ResponseStatusException.class);
     }
 
     @Test
@@ -78,8 +211,11 @@ class ChatAssistantServiceTest {
 
         when(chatDirectoryService.findChat(userId, chatId)).thenReturn(existingChat);
         when(proposalAssistantChatClient.prompt().user(anyString())
-                .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any()).stream().content())
-                .thenReturn(Flux.just("Hello ", "Advisor"));
+                .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any()).stream().chatResponse())
+                .thenReturn(Flux.just(
+                        textResponse("Hello "),
+                        textResponse("Advisor")
+                ));
 
         var events = service.askStream(userId, "Summarize portfolio", chatId).collectList().block();
 
@@ -90,5 +226,12 @@ class ChatAssistantServiceTest {
         assertThat(events).extracting(AnswerStreamEvent::delta)
                 .containsExactly("", "Hello ", "Advisor", null);
         assertThat(events.getLast().answer()).isEqualTo("Hello Advisor");
+        assertThat(events.getLast().pendingToolCalls()).isNull();
+    }
+
+    private static ChatResponse textResponse(String text) {
+        return ChatResponse.builder()
+                .generations(List.of(new Generation(new AssistantMessage(text))))
+                .build();
     }
 }

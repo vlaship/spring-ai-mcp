@@ -6,9 +6,11 @@ import com.fasterxml.uuid.Generators;
 import com.fasterxml.uuid.NoArgGenerator;
 
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.client.advisor.ToolCallingAdvisor;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.client.advisor.vectorstore.QuestionAnswerAdvisor;
 import org.springframework.ai.mcp.SyncMcpToolCallbackProvider;
+import org.springframework.ai.model.tool.ToolCallConfirmationPolicy;
 import org.springframework.ai.session.EventFilter;
 import org.springframework.ai.session.SessionService;
 import org.springframework.ai.session.advisor.SessionAdvisors;
@@ -24,17 +26,25 @@ import java.util.ArrayList;
 @Configuration
 public class AssistantConfiguration {
 
+    public static final String CREATE_PROPOSAL_TOOL = "createProposal";
+
     @Bean("proposalAssistantChatClient")
     ChatClient proposalAssistantChatClient(
             SyncMcpToolCallbackProvider syncMcpToolCallbackProvider,
             QuestionAnswerAdvisor questionAnswerAdvisor,
             SessionService sessionService,
+            ToolIterationLoggingAdvisor toolIterationLoggingAdvisor,
             ChatClient.Builder builder
     ) {
         var advisors = new ArrayList<Advisor>();
         advisors.add(questionAnswerAdvisor);
+        advisors.add(toolIterationLoggingAdvisor);
+        // Keep session memory inside the Tool Calling loop so prior tool rounds
+        // remain available when createProposal pauses for confirmation.
         advisors.addAll(SessionAdvisors.builder(sessionService)
-                .memory(memory -> memory.eventFilter(EventFilter.lastN(20)))
+                .memory(memory -> memory
+                        .eventFilter(EventFilter.lastN(20))
+                        .order(ToolCallingAdvisor.DEFAULT_ORDER + 100))
                 .build());
 
         return builder
@@ -42,6 +52,23 @@ public class AssistantConfiguration {
                 .defaultAdvisors(advisors)
                 .defaultTools(syncMcpToolCallbackProvider)
                 .build();
+    }
+
+    @Bean
+    ToolIterationLoggingAdvisor toolIterationLoggingAdvisor() {
+        return new ToolIterationLoggingAdvisor();
+    }
+
+    /**
+     * MCP tools cannot use {@code @Tool(requiresConfirmation=true)}. Gate createProposal
+     * by name, including optional {@code alt_N_} prefixes from MCP name uniquification.
+     */
+    @Bean
+    ToolCallConfirmationPolicy createProposalConfirmationPolicy() {
+        return (toolCall, toolMetadata) -> {
+            var name = toolCall.name();
+            return CREATE_PROPOSAL_TOOL.equals(name) || name.endsWith("_" + CREATE_PROPOSAL_TOOL);
+        };
     }
 
     @Bean("summarizeClient")

@@ -1,8 +1,27 @@
 package dev.vlaship.ai.proposal.assistant.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import org.jspecify.annotations.Nullable;
 
+import java.util.List;
 import java.util.UUID;
 
-public record AnswerResponse(UUID chatId, @Nullable String answer) {
+@JsonInclude(JsonInclude.Include.NON_NULL)
+public record AnswerResponse(
+        UUID chatId,
+        @Nullable String answer,
+        @Nullable List<PendingToolCallResponse> pendingToolCalls
+) {
+
+    public AnswerResponse(UUID chatId, @Nullable String answer) {
+        this(chatId, answer, null);
+    }
+
+    public static AnswerResponse completed(UUID chatId, @Nullable String answer) {
+        return new AnswerResponse(chatId, answer, null);
+    }
+
+    public static AnswerResponse pending(UUID chatId, List<PendingToolCallResponse> pendingToolCalls) {
+        return new AnswerResponse(chatId, null, List.copyOf(pendingToolCalls));
+    }
 }

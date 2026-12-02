@@ -7,6 +7,11 @@ spring:
     model:
       chat: ollama
       embedding: ollama
+    tools:
+      confirmation:
+        # MCP tools cannot set requiresConfirmation on metadata; list names the model sees.
+        tools:
+          - createProposal
     mcp:
       client:
         streamable-http:
