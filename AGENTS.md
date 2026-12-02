@@ -1,56 +1,77 @@
 # Agents Overview
 
-This repository hosts two cooperating Spring Boot applications (plus a lightweight UI) that demonstrate how to build AI-assisted workflows for a fictional dog adoption agency, **Pooch Palace**.
+This repository hosts two Spring Boot applications and one TypeScript web UI for **Finance Proposal Assistant** (`dev.vlaship.ai.proposal`), an AI-assisted platform for financial advisors creating investment proposals.
 
-## Repository layout
+## Repository Layout
 
-| Folder | Description |
+| Folder / File | Description |
 | --- | --- |
-| `assistant/` | Spring Boot web application that exposes REST endpoints and an AI chat assistant powered by Spring AI plus a chat-directory API for the UI. |
-| `mcp-server/` | Spring Boot application that exposes MCP tools—currently a scheduling tool that downstream agents can call to book adoption pickups. |
-| `ui/` | TypeScript web interface that exercises the assistant/chat directory APIs. |
-| `http/` | Example HTTP requests for manual testing. |
-| `.env`, `docker-compose.yaml` | Helper files for local infrastructure (PostgreSQL vector store + supporting services). |
+| `assistant/` | Spring Boot AI assistant service (`proposal-assistant-service`) with REST, streaming, embedding, and chat directory APIs. |
+| `mcp-server/` | Spring Boot MCP server (`proposal-mcp-service`) exposing financial proposal tools, prompts, and `/api/*` REST endpoints. |
+| `ui/` | TypeScript web interface (`finance-proposal-ui`) for chat interactions and advisor switching. |
+| `http/` | Sample HTTP requests (`ask.http`) for manual endpoint testing. |
+| `.agents/` | Antigravity workspace skills and the `finance-proposal-mcp` plugin. |
+| `docker-compose.yaml`, `.env`, `example.env` | Local infrastructure and environment configuration for PostgreSQL (pgvector), Ollama, and services. |
+| `AZURE_OPENAI_SETUP.md` | Configuration guide for the `azure` Spring profile. |
 
-## Assistant application (`assistant/`)
+## Tech Stack and Build Commands
 
-* **Purpose**: Provide an AI assistant that helps prospective adopters find available dogs, ask follow-up questions, and keep a persistent conversation history.
-* **Primary endpoints**:
-  * `GET /dogs` – lists all dogs in the repository.
-  * `GET /ask?question=...` – routes the user’s question through the assistant. Requires the `X-User-Id` header and optional `chatId` to scope chat memory.
-* **Chat directory endpoints** (consumed by the UI):
-  * `GET /users` – lists all known demo users.
-  * `GET /chats` – lists chats for the requesting user (via `X-User-Id`).
-  * `GET /chats/{chatId}` – returns the persisted message history for a chat.
-* **Chat configuration**:
-  * Uses `ChatClient` beans configured with `AssistantConstants.ASSISTANT_SYSTEM_PROMPT` plus two advisors: `QuestionAnswerAdvisor` for pgvector-backed retrieval and `PromptChatMemoryAdvisor` for JDBC chat memory.
-  * Registers MCP tool callbacks so the assistant can invoke remote tools (e.g., scheduling) while responding.
-  * Generates short, title-case chat titles by calling a dedicated `summarizeClient` when a conversation is first saved.
-* **Data flow**: Dog data lives in the application database. When the `embedding` profile is active, an `ApplicationRunner` pushes dog records into the vector store for retrieval-augmented answers.
-* **Database prerequisites**: Before running the assistant, ensure the target Postgres database has the application schema and pgvector extension created:
+- **Backend**: Java 25, Maven 3.9+, Spring Boot `4.1.0`, Spring AI `2.0.0`, MapStruct `1.6.3`, SpringDoc OpenAPI `3.2.1`, Lombok `1.18.46`, JSpecify (`@NullMarked` / `@Nullable`), Liquibase, PostgreSQL 18 (`pgvector/pgvector:pg18`).
+- **Frontend**: Node.js 20+, TypeScript `5.3`, Vitest `4`, Happy DOM, MSW, Fast-Check.
+- **Commands**:
+  - `mcp-server`: `cd mcp-server; mvn clean test` and `mvn spring-boot:run`
+  - `assistant`: `cd assistant; mvn clean test` and `mvn spring-boot:run -Dspring-boot.run.profiles=ollama`
+  - `ui`: `cd ui; npm ci; npm run build:all; npm run type-check; npm run test:ci` and `npm start`
+
+## Assistant Application (`assistant/`)
+
+- **Artifact & Port**: `proposal-assistant-service`, context path `/proposal-assistant-service`. Runs on port `8081` (`SERVER_PORT` override supported).
+- **Endpoints**:
+  - `GET /ask?question=...&chatId=...` (`AssistantController`) – synchronous Q&A; requires `X-User-Id` UUID header.
+  - `GET /ask/stream?question=...&chatId=...` (`AssistantController`) – NDJSON streaming (`application/x-ndjson`, `Flux<AnswerStreamEvent>`); requires `X-User-Id` UUID header.
+  - `POST /embeddings` (`EmbeddingController`) – async (`@Async`, `202 Accepted`) ingestion of `List<EmbeddingDocumentRequest>` into `VectorStore`.
+  - `GET /users` (`ChatDirectoryController`) – lists demo financial advisors.
+  - `GET /chats` (`ChatDirectoryController`) – lists chat summaries for `X-User-Id`.
+  - `GET /chats/{chatId}` (`ChatDirectoryController`) – returns message history for `X-User-Id` and `chatId`.
+- **Spring AI Configuration (`AssistantConfiguration`)**:
+  - `proposalAssistantChatClient`: uses `AssistantConstants.ASSISTANT_SYSTEM_PROMPT`, `QuestionAnswerAdvisor`, JDBC chat memory (`JdbcChatMemoryRepository` + `MessageWindowChatMemory` + `MessageChatMemoryAdvisor` scoped by `ChatMemory.CONVERSATION_ID`), and `SyncMcpToolCallbackProvider`.
+  - `summarizeClient`: uses `AssistantConstants.SUMMARY_SYSTEM_PROMPT` to generate short chat titles (max 60 characters).
+- **Profiles**:
+  - `ollama`: `llama3.2:3b` chat + `nomic-embed-text` (768 dimensions, `vector_store_small`).
+  - `openai`: `gpt-5-nano` chat + `text-embedding-3-small` (1536 dimensions, `vector_store_large`).
+  - `azure`: Azure OpenAI (`gpt-4o` + `text-embedding-3-small`, 1536 dimensions, `vector_store_large`; uncomment `spring-ai-starter-model-azure-openai` in `assistant/pom.xml`).
+  - `llm-studio`: OpenAI-compatible LM Studio at `http://127.0.0.1:12345/v1` (768 dimensions, `vector_store_small`).
+  - `docker`: container environment overrides (`MCP_SERVER_URL=http://mcp-server:8082/mcp`).
+- **Database Prerequisites**:
+  - Liquibase (`db/changelog/db.changelog-master.yaml`) creates `users`, `chats`, `spring_ai_chat_memory`, `vector_store_small`, and `vector_store_large`, and loads `users.csv`.
+  - Before first startup, create the target schema and `vector` extension in PostgreSQL:
 
   ```sql
   CREATE SCHEMA IF NOT EXISTS ${DB_SCHEMA};
-
   CREATE EXTENSION IF NOT EXISTS vector;
   ```
 
-## Scheduler MCP service (`mcp-server/`)
+## Proposal MCP Service (`mcp-server/`)
 
-* **Purpose**: Provide MCP tools that the assistant (or other agents) can invoke over SSE. Currently includes `DogAdoptionScheduler`.
-* **Tools**:
-  * `schedule(dogId, dogName)` – returns an ISO timestamp three days in the future to represent an adoption pickup, using `@McpTool` and `@McpArg` annotations for schema publishing.
-* **Logging**: Each scheduling request logs the requested dog and the proposed pickup timestamp.
+- **Artifact & Port**: `proposal-mcp-service` on port `8082` (`SERVER_PORT` override supported).
+- **Transport**: MCP **Streamable HTTP** (`spring.ai.mcp.server.protocol=STREAMABLE`, default endpoint `/mcp`, `tool-change-notification=true`) via `spring-ai-starter-mcp-server-webmvc`. `assistant/src/main/resources/application.yml` connects via `spring.ai.mcp.client.streamable-http.connections.proposal-mcp.url`.
+- **MCP Tools (`McpTools`)**: `getClientsByFaId(faId)`, `getAccountsByClient(client)`, `getRisksByClient(client)`, `getModelsByRisk(risk)`, `createProposal(request)` using `org.springframework.ai.mcp.annotation.@McpTool` and `@McpToolParam`.
+- **MCP Prompts (`McpPrompts`)**: `get-client-accounts`, `create-investment-proposal`, `analyze-client-risk`, `list-all-clients` using `@McpPrompt` and `@McpArg`.
+- **REST API & Swagger**: `ProposalController` exposes `/api/*` endpoints; Swagger UI is at `/swagger-ui.html`.
 
-## How the pieces interact
+## Web UI (`ui/`)
 
-1. The UI (or an API caller) retrieves demo users via `/users`, selects one, and loads their chat summaries plus history via `/chats` + `/chats/{chatId}`.
-2. When the user sends a message, the UI calls `/ask?question=...` with `X-User-Id` and optional `chatId`. `ChatAssistantService` resolves or creates the chat, routes the question through `dogAssistantChatClient`, and persists the answer/title in the database.
-3. The `dogAssistantChatClient` prompt uses the system instructions, vector-store grounding, and chat-memory advisor scoped by `ChatMemory.CONVERSATION_ID`. If the model decides to schedule a pickup, it calls the MCP `schedule` tool hosted by `mcp-server`, receives a timestamp, and weaves it into the final reply.
+- **Package & Port**: `finance-proposal-ui` on port `3000`.
+- **Architecture**: Framework-free TypeScript client (`src/app.ts`, `src/chat-service.ts`, `src/state.ts`, `src/dom.ts`, `src/ui-components.ts`) served by `src/server.ts`.
+- **Configuration**: `src/server.ts` injects `window.UI_CONFIG.assistantBaseUrl` from `ASSISTANT_URL` (defaults to `http://localhost:8081/proposal-assistant-service`).
+- **Testing**: Vitest suites (`tests/unit`, `tests/integration`, `tests/properties`) enforce 90% global coverage and 95% coverage on `src/state.ts` and `src/chat-service.ts`.
 
-## Development roadmap
+## Coding Conventions
 
-* **Data enhancement**: Seed realistic dog data in `assistant` and re-run with the `embedding` profile to refresh the vector store.
-* **MCP expansion**: Extend `mcp-server` with more MCP tools (e.g., cancel/reschedule appointments, notify adopters) and wire them into the assistant tool callbacks.
-* **UI improvements**: Add authentication, live-streamed responses, and better error handling to the TypeScript interface.
-* **Configuration**: Document all environment variables (OpenAI API key, database URLs, Ollama models) for easier onboarding.
+- **Java**: Java 25 records and syntax, `@NullMarked` / `@Nullable` (JSpecify), `@RequiredArgsConstructor` constructor injection, `@Slf4j` logging, MapStruct `1.6.3` mappers.
+- **UI**: Strict TypeScript (`npm run type-check`) and Vitest coverage gates (`npm run test:ci`).
+
+## Communication Style
+Enforce strict Controlled Technical Language across all responses:
+- **English output:** Adhere to **ASD-STE100 (Simplified Technical English)**.
+- **Russian output:** Adhere to **УТР (Упрощенный технический русский)** per **ГОСТ Р 58049-2017** («Перевод эксплуатационной документации на изделия авиационной техники с/на иностранные языки»).

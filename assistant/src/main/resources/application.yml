@@ -4,10 +4,10 @@ spring:
   ai:
     mcp:
       client:
-        sse:
+        streamable-http:
           connections:
-            scheduler:
-              url: http://localhost:18082/proposal-mcp-service/sse
+            proposal-mcp:
+              url: ${MCP_SERVER_URL:http://localhost:8082/mcp}
 
     vectorstore:
       pgvector:
@@ -46,12 +46,12 @@ management:
       show-details: always
 
 server:
-  port: 18081
+  port: ${SERVER_PORT:8081}
   servlet:
     context-path: /${spring.application.name}
   shutdown: immediate
 
 logging:
   level:
-    com.example: debug
+    dev.vlaship.ai.proposal: debug
     org.springframework.ai: debug

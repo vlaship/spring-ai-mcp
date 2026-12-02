@@ -190,7 +190,7 @@ describe('User Workflows Integration Tests', () => {
     it('should handle complete message sending workflow', async () => {
       // Arrange: Setup for message sending
       const testUsers = dataUtils.createTestUsers(1);
-      const testMessage = 'Hello, I need help with dog adoption';
+      const testMessage = 'Hello, I need help with an investment proposal';
       
       stateManager.setUsers(testUsers);
       stateManager.setSelectedUserId(testUsers[0].userId);
@@ -205,7 +205,7 @@ describe('User Workflows Integration Tests', () => {
       
       // Simulate streaming response
       stateManager.updateAssistantPlaceholderContent(DRAFT_CHAT_KEY, 'I\'d be happy to help!');
-      stateManager.resolveAssistantPlaceholder(DRAFT_CHAT_KEY, 'I\'d be happy to help you find the perfect dog!');
+      stateManager.resolveAssistantPlaceholder(DRAFT_CHAT_KEY, 'I\'d be happy to help you create the right proposal!');
       
       // Assert: Verify message workflow
       const history = stateManager.getHistory(DRAFT_CHAT_KEY);
@@ -214,7 +214,7 @@ describe('User Workflows Integration Tests', () => {
       expect(history[0].content).toBe(testMessage);
       expect(history[1].role).toBe('assistant');
       expect(history[1].status).toBe('complete');
-      expect(history[1].content).toBe('I\'d be happy to help you find the perfect dog!');
+      expect(history[1].content).toBe('I\'d be happy to help you create the right proposal!');
       
       // Verify UI components can render the history
       uiComponents.renderChatHistory(history);

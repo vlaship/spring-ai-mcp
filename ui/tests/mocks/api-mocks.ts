@@ -14,11 +14,11 @@ let mockUsers: User[] = [
 
 let mockChatsByUser: Record<string, Chat[]> = {
   'user1': [
-    { chatId: 'chat1', title: 'Dog Adoption Questions', createdAt: '2023-01-01T10:00:00Z' },
-    { chatId: 'chat2', title: 'Breed Information', createdAt: '2023-01-02T14:30:00Z' }
+    { chatId: 'chat1', title: 'Portfolio Proposal Questions', createdAt: '2023-01-01T10:00:00Z' },
+    { chatId: 'chat2', title: 'Risk Profile Information', createdAt: '2023-01-02T14:30:00Z' }
   ],
   'user2': [
-    { chatId: 'chat3', title: 'Training Tips', createdAt: '2023-01-03T15:20:00Z' }
+    { chatId: 'chat3', title: 'Allocation Tips', createdAt: '2023-01-03T15:20:00Z' }
   ],
   'user3': []
 };
@@ -27,12 +27,12 @@ let mockMessagesByChat: Record<string, ChatHistoryResponse[]> = {
   'chat1': [
     {
       role: 'user',
-      content: 'I\'m looking for a friendly dog for my family.',
+      content: 'I\'m looking for a balanced investment proposal for my client.',
       timestamp: '2023-01-01T10:00:00Z'
     },
     {
       role: 'assistant',
-      content: 'I\'d be happy to help you find the perfect family dog! What size dog are you looking for?',
+      content: 'I\'d be happy to help you create the right investment proposal! What risk profile is your client looking for?',
       timestamp: '2023-01-01T10:00:30Z'
     }
   ],
@@ -104,7 +104,7 @@ export const apiMocks = {
     }
 
     return HttpResponse.json({
-      answer: `Thank you for your question: "${question}". I'm here to help with dog adoption!`,
+      answer: `Thank you for your question: "${question}". I'm here to help with investment proposals!`,
       chatId: chatId || `new-chat-${Date.now()}`
     });
   }),
@@ -128,7 +128,7 @@ export const apiMocks = {
       { 
         chatId: chatId || `new-chat-${Date.now()}`, 
         done: true, 
-        answer: `Thank you for your question: "${question}". I'm here to help with dog adoption!`
+        answer: `Thank you for your question: "${question}". I'm here to help with investment proposals!`
       }
     ];
 
@@ -284,11 +284,11 @@ export const mockUtils = {
 
     mockChatsByUser = {
       'user1': [
-        { chatId: 'chat1', title: 'Dog Adoption Questions', createdAt: '2023-01-01T10:00:00Z' },
-        { chatId: 'chat2', title: 'Breed Information', createdAt: '2023-01-02T14:30:00Z' }
+        { chatId: 'chat1', title: 'Portfolio Proposal Questions', createdAt: '2023-01-01T10:00:00Z' },
+        { chatId: 'chat2', title: 'Risk Profile Information', createdAt: '2023-01-02T14:30:00Z' }
       ],
       'user2': [
-        { chatId: 'chat3', title: 'Training Tips', createdAt: '2023-01-03T15:20:00Z' }
+        { chatId: 'chat3', title: 'Allocation Tips', createdAt: '2023-01-03T15:20:00Z' }
       ],
       'user3': []
     };
@@ -297,12 +297,12 @@ export const mockUtils = {
       'chat1': [
         {
           role: 'user',
-          content: 'I\'m looking for a friendly dog for my family.',
+          content: 'I\'m looking for a balanced investment proposal for my client.',
           timestamp: '2023-01-01T10:00:00Z'
         },
         {
           role: 'assistant',
-          content: 'I\'d be happy to help you find the perfect family dog! What size dog are you looking for?',
+          content: 'I\'d be happy to help you create the right investment proposal! What risk profile is your client looking for?',
           timestamp: '2023-01-01T10:00:30Z'
         }
       ],

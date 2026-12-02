@@ -1,6 +1,6 @@
-# Pooch Palace UI - TypeScript Implementation
+# Finance Proposal UI - TypeScript Implementation
 
-A modern TypeScript rewrite of the Pooch Palace AI Assistant UI, following best practices for maintainable and type-safe frontend development.
+A modern TypeScript rewrite of the Finance Proposal AI Assistant UI, following best practices for maintainable and type-safe frontend development.
 
 ## Features
 

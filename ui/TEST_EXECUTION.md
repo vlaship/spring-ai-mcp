@@ -1,6 +1,6 @@
 # Test Execution and Reporting Guide
 
-This document describes the comprehensive testing framework for the Pooch Palace UI application, including execution strategies, reporting capabilities, and continuous integration setup.
+This document describes the comprehensive testing framework for the Finance Proposal UI application, including execution strategies, reporting capabilities, and continuous integration setup.
 
 ## Test Types
 

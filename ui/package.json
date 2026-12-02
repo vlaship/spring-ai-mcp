@@ -1,7 +1,7 @@
 {
-  "name": "pooch-palace-ui",
+  "name": "finance-proposal-ui",
   "version": "1.0.0",
-  "description": "TypeScript UI for Pooch Palace AI Assistant",
+  "description": "TypeScript UI for Finance Proposal AI Assistant",
   "main": "dist/index.js",
   "scripts": {
     "build": "tsc && npm run copy-assets",

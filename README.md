@@ -1,47 +1,49 @@
-# Pooch Palace – Spring AI MCP Agents
+# Finance Proposal Assistant – Spring AI MCP Agents
 
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Java Version](https://img.shields.io/badge/Java-25-orange)](https://www.oracle.com/java/technologies/javase-downloads.html)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.5.8-brightgreen.svg)](https://spring.io/projects/spring-boot)
-[![Spring AI](https://img.shields.io/badge/Spring%20AI-1.1.1-blue.svg)](https://docs.spring.io/spring-ai/reference/)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.0-brightgreen.svg)](https://spring.io/projects/spring-boot)
+[![Spring AI](https://img.shields.io/badge/Spring%20AI-2.0.0-blue.svg)](https://docs.spring.io/spring-ai/reference/)
 
-Demo workspace showcasing AI-assisted workflows for **Pooch Palace**, a fictional dog adoption agency. Features Spring AI with MCP (Model Context Protocol) integration for tool calling and RAG (Retrieval-Augmented Generation) over pgvector.
+Demo workspace showcasing AI-assisted workflows for **Finance Proposal Assistant**, helping financial advisors create investment proposals. Features Spring AI 2.0 with MCP (Model Context Protocol) Streamable HTTP tool calling and RAG (Retrieval-Augmented Generation) over pgvector.
 
 ## Components
 
-* **Assistant Service** - Spring AI chat assistant with REST endpoints, persistent chat history, and MCP tool integration
-* **MCP Server** - Scheduling tools exposed via Model Context Protocol over SSE
-* **Web UI** - TypeScript interface for interacting with the assistant
+* **Assistant Service** (`assistant/`) - Spring Boot AI assistant with REST and NDJSON streaming endpoints, persistent chat history, RAG over pgvector, and MCP tool integration
+* **MCP Server** (`mcp-server/`) - Spring Boot MCP server exposing financial proposal tools and guided prompts over Streamable HTTP (`/mcp`), plus direct REST endpoints (`/api/*`) and Swagger UI
+* **Web UI** (`ui/`) - TypeScript web interface with Vitest unit, integration, and Fast-Check property-based tests
 
 ## Repository Structure
 
 | Folder | Description |
 | --- | --- |
-| `assistant/` | Spring Boot assistant service with chat APIs (`/dogs`, `/ask`, `/users`, `/chats`) |
-| `mcp-server/` | Spring Boot MCP server with scheduling tools |
-| `ui/` | TypeScript web interface for chat interactions |
-| `http/` | HTTP request samples for testing |
-| `docker-compose.yaml`, `.env`, `example.env` | Infrastructure configuration |
+| `assistant/` | Spring Boot assistant service (`proposal-assistant-service`) with chat and embedding APIs (`/ask`, `/ask/stream`, `/users`, `/chats`, `/embeddings`) |
+| `mcp-server/` | Spring Boot MCP server (`proposal-mcp-service`) hosting proposal tools, prompts, and `/api/*` endpoints |
+| `ui/` | TypeScript web interface (`finance-proposal-ui`) with Vitest coverage gates |
+| `http/` | HTTP request samples (`ask.http`) for manual testing |
+| `docker-compose.yaml`, `.env`, `example.env` | Infrastructure and environment configuration |
+| `AZURE_OPENAI_SETUP.md` | Guide for configuring Azure OpenAI (`azure` profile) |
 
 ## Key Features
 
-* **RAG Integration** - pgvector-backed retrieval for contextual dog information
-* **Chat Memory** - JDBC-persisted conversation history with automatic title generation
-* **MCP Tools** - Model Context Protocol integration for scheduling adoptions
-* **Multi-Model Support** - OpenAI and Ollama model configurations
-* **TypeScript UI** - Modern web interface with dark/light theme support
+* **Financial Proposal Workflow** - Retrieve clients by 4-character FA ID, inspect accounts, evaluate risk profiles, browse investment models, and create proposals
+* **RAG Integration** - pgvector-backed retrieval (`vector_store_small` / `vector_store_large`) for financial guidelines and strategy documents
+* **Chat Memory** - JDBC-persisted conversation history (`MessageChatMemoryAdvisor`) with automatic title generation
+* **MCP Tools & Prompts** - Spring AI 2.0 `@McpTool` and `@McpPrompt` over Streamable HTTP (`/mcp`)
+* **Multi-Model Support** - Ollama, OpenAI, Azure OpenAI ([AZURE_OPENAI_SETUP.md](./AZURE_OPENAI_SETUP.md)), and LM Studio profiles
+* **TypeScript UI** - Modern web interface with dark/light/auto theme support
 
 ## Quick Start
 
-### Docker Compose (Recommended)
+### Docker Compose
 
 ```bash
 # Configure environment
 cp example.env .env
-# Edit .env with your OpenAI API key
+# Edit .env with your API keys and database settings
 
 # Start all services
-docker-compose up -d
+docker compose up -d
 
 # Access the application
 open http://localhost:3000
@@ -49,57 +51,63 @@ open http://localhost:3000
 
 **Service URLs:**
 - Web UI: http://localhost:3000
-- Assistant API: http://localhost:8081  
-- MCP Server: http://localhost:8082
-- PostgreSQL: localhost:15432
+- Assistant API: http://localhost:8081/proposal-assistant-service
+- MCP Server: http://localhost:8082/mcp
+- Swagger UI (MCP Server REST API): http://localhost:8082/swagger-ui.html
+- PostgreSQL: localhost:5432
 - Ollama: http://localhost:11434
-
-
 
 ### Local Development
 
 **Prerequisites:** Java 25, Maven 3.9+, Node.js 20+, Docker Desktop
 
-```bash
+```powershell
 # 1. Configure environment
 cp example.env .env
 
 # 2. Start infrastructure
-docker-compose up postgres ollama -d
+docker compose up postgres ollama -d
 
-# 3. Run services (separate terminals)
-cd mcp-server && mvn spring-boot:run
-cd assistant && mvn spring-boot:run -Dspring-boot.run.profiles=ollama  
-cd ui && npm install && npm start
+# 3. Create schema and pgvector extension in PostgreSQL
+# CREATE SCHEMA IF NOT EXISTS public;
+# CREATE EXTENSION IF NOT EXISTS vector;
+
+# 4. Run services (separate terminals)
+cd mcp-server; mvn spring-boot:run
+cd assistant; mvn spring-boot:run -Dspring-boot.run.profiles=ollama
+cd ui; npm ci; npm start
 ```
 
 ## API Reference
 
-**Base URL:** `http://localhost:8081/proposal-assistant-service`  
+### Assistant Service (`http://localhost:8081/proposal-assistant-service`)
+
 **Required Header:** `X-User-Id` (UUID from `/users` endpoint)
 
 | Endpoint | Description |
 | --- | --- |
-| `GET /dogs` | List all available dogs |
-| `GET /users` | List demo users |
+| `GET /users` | List demo financial advisors |
 | `GET /chats` | List chats for current user |
 | `GET /chats/{chatId}` | Get chat message history |
 | `GET /ask?question=...&chatId=...` | Send question to assistant |
+| `GET /ask/stream?question=...&chatId=...` | Stream assistant response as NDJSON |
+| `POST /embeddings` | Asynchronously ingest documents into `VectorStore` |
 
-**Example:**
-```bash
-curl "http://localhost:8081/proposal-assistant-service/ask" \
-  -H "X-User-Id: 00000000-0000-0000-0000-000000000001" \
-  -G -d "question=Tell me about calm dogs available this week"
+### MCP Server (`http://localhost:8082`)
+
+* **MCP Streamable HTTP**: `http://localhost:8082/mcp`
+* **Swagger UI**: `http://localhost:8082/swagger-ui.html`
+* **MCP Tools**: `getClientsByFaId`, `getAccountsByClient`, `getRisksByClient`, `getModelsByRisk`, `createProposal`
+* **MCP Prompts**: `get-client-accounts`, `create-investment-proposal`, `analyze-client-risk`, `list-all-clients`
+* **REST Endpoints**: `GET /api/clients?faId=...`, `POST /api/accounts`, `POST /api/risks`, `POST /api/models`, `POST /api/proposals`
+
+## Testing
+
+```powershell
+cd mcp-server; mvn clean test
+cd assistant; mvn clean test
+cd ui; npm run type-check; npm run build:all; npm run test:ci
 ```
-
-## Development Notes
-
-- **MCP Integration**: Assistant automatically invokes scheduling tools when users request adoption appointments
-- **Embeddings**: Use `--spring.profiles.active="ollama,embedding"` to rebuild vector store
-- **Testing**: Use HTTP samples in `http/` directory for API testing
-- **Models**: Configure OpenAI or Ollama models in respective `application-*.yml` files
-- **Debugging**: Enable `logging.level.com.example=debug` for detailed MCP tool logs
 
 ## License
 

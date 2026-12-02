@@ -1,5 +1,5 @@
 import type { MessageRole, UIConfig } from './types.js';
-import { DEFAULT_ASSISTANT_BASE_URL } from './constants.js';
+import { DEFAULT_ASSISTANT_BASE_URL, THEME_STORAGE_KEY } from './constants.js';
 
 export function normalizeRole(role: string | undefined): MessageRole {
   if (!role) {
@@ -105,7 +105,7 @@ export function getUIConfig(): UIConfig {
 
 export function readStoredThemePreference(): string | null {
   try {
-    return localStorage.getItem('pooch-palace-theme');
+    return localStorage.getItem(THEME_STORAGE_KEY);
   } catch (error) {
     return null;
   }
@@ -113,7 +113,7 @@ export function readStoredThemePreference(): string | null {
 
 export function persistThemePreference(theme: string): void {
   try {
-    localStorage.setItem('pooch-palace-theme', theme);
+    localStorage.setItem(THEME_STORAGE_KEY, theme);
   } catch (error) {
   }
 }

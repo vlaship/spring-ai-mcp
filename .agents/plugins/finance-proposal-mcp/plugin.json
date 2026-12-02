@@ -1,0 +1,12 @@
+{
+  "name": "finance-proposal-mcp",
+  "displayName": "Finance Proposal MCP",
+  "description": "Connects Antigravity to the local Finance Proposal MCP server over Streamable HTTP (http://localhost:8082/mcp).",
+  "version": "0.1.0",
+  "disabled": true,
+  "suggestedPrompts": [
+    "List clients for financial advisor FA01 using the MCP tools",
+    "Get accounts and risk profiles for Client One (C-FA01-1)",
+    "Create a moderate USD 50000 investment proposal for Client One"
+  ]
+}

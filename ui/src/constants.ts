@@ -1,8 +1,8 @@
-export const DEFAULT_ASSISTANT_BASE_URL = 'http://localhost:8083/proposal-assistant-service';
+export const DEFAULT_ASSISTANT_BASE_URL = 'http://localhost:8081/proposal-assistant-service';
 
 export const DRAFT_CHAT_KEY = '__draft';
 export const MAX_HISTORY_MESSAGES = 40;
-export const THEME_STORAGE_KEY = 'pooch-palace-theme';
+export const THEME_STORAGE_KEY = 'finance-proposal-theme';
 
 export const ANIMATION_INTERVAL_MS = 400;
 export const PENDING_DOTS_MAX = 3;

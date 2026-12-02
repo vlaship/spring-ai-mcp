@@ -231,20 +231,20 @@ describe('Utils Tests', () => {
       mockWindow.location.protocol = 'file:';
       mockWindow.location.origin = 'file://';
       
-      expect(inferAssistantBaseUrl()).toBe('http://localhost:8083/proposal-assistant-service');
+      expect(inferAssistantBaseUrl()).toBe('http://localhost:8081/proposal-assistant-service');
     });
 
     it('should return default URL for null origin', () => {
       mockWindow.location.origin = 'null';
       
-      expect(inferAssistantBaseUrl()).toBe('http://localhost:8083/proposal-assistant-service');
+      expect(inferAssistantBaseUrl()).toBe('http://localhost:8081/proposal-assistant-service');
     });
 
     it('should return default URL for localhost hostname', () => {
       mockWindow.location.hostname = 'localhost';
       mockWindow.location.origin = 'http://localhost:3000';
       
-      expect(inferAssistantBaseUrl()).toBe('http://localhost:8083/proposal-assistant-service');
+      expect(inferAssistantBaseUrl()).toBe('http://localhost:8081/proposal-assistant-service');
     });
 
     it('should return origin-based URL for non-local hostname', () => {
@@ -266,7 +266,7 @@ describe('Utils Tests', () => {
     it('should handle missing origin', () => {
       mockWindow.location.origin = undefined as any;
       
-      expect(inferAssistantBaseUrl()).toBe('http://localhost:8083/proposal-assistant-service');
+      expect(inferAssistantBaseUrl()).toBe('http://localhost:8081/proposal-assistant-service');
     });
   });
 
@@ -324,7 +324,7 @@ describe('Utils Tests', () => {
       mockLocalStorage.getItem.mockReturnValue('dark');
       
       expect(readStoredThemePreference()).toBe('dark');
-      expect(mockLocalStorage.getItem).toHaveBeenCalledWith('pooch-palace-theme');
+      expect(mockLocalStorage.getItem).toHaveBeenCalledWith('finance-proposal-theme');
     });
 
     it('should return null when no preference is stored', () => {
@@ -346,7 +346,7 @@ describe('Utils Tests', () => {
     it('should store theme preference', () => {
       persistThemePreference('light');
       
-      expect(mockLocalStorage.setItem).toHaveBeenCalledWith('pooch-palace-theme', 'light');
+      expect(mockLocalStorage.setItem).toHaveBeenCalledWith('finance-proposal-theme', 'light');
     });
 
     it('should handle localStorage errors gracefully', () => {
@@ -360,7 +360,7 @@ describe('Utils Tests', () => {
     it('should handle empty string theme', () => {
       persistThemePreference('');
       
-      expect(mockLocalStorage.setItem).toHaveBeenCalledWith('pooch-palace-theme', '');
+      expect(mockLocalStorage.setItem).toHaveBeenCalledWith('finance-proposal-theme', '');
     });
   });
 });

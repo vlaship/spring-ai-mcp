@@ -2,9 +2,9 @@ spring:
   ai:
     mcp:
       client:
-        sse:
+        streamable-http:
           connections:
-            scheduler:
+            proposal-mcp:
               url: ${MCP_SERVER_URL}
 
     ollama:

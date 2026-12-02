@@ -103,8 +103,8 @@ describe('ChatService Unit Tests', () => {
     it('should load chats for specified user and update state', async () => {
       const userId = 'user1';
       const mockChats: Chat[] = [
-        { chatId: 'chat1', title: 'Dog Questions', createdAt: '2023-01-01T10:00:00Z' },
-        { chatId: 'chat2', title: 'Breed Info', createdAt: '2023-01-02T14:30:00Z' }
+        { chatId: 'chat1', title: 'Proposal Questions', createdAt: '2023-01-01T10:00:00Z' },
+        { chatId: 'chat2', title: 'Risk Info', createdAt: '2023-01-02T14:30:00Z' }
       ];
       
       mockFetchChats.mockResolvedValue(mockChats);
@@ -153,12 +153,12 @@ describe('ChatService Unit Tests', () => {
       const mockHistory: ChatHistoryResponse[] = [
         {
           role: 'user',
-          content: 'Hello, I need help with dog adoption.',
+          content: 'Hello, I need help with an investment proposal.',
           timestamp: '2023-01-01T10:00:00Z'
         },
         {
           role: 'assistant',
-          content: 'I\'d be happy to help you find the perfect dog!',
+          content: 'I\'d be happy to help you create the right proposal!',
           timestamp: '2023-01-01T10:00:30Z'
         }
       ];
@@ -175,7 +175,7 @@ describe('ChatService Unit Tests', () => {
       expect(history[0]).toMatchObject({
         id: `${chatId}-0`,
         role: 'user',
-        content: 'Hello, I need help with dog adoption.',
+        content: 'Hello, I need help with an investment proposal.',
         timestamp: '2023-01-01T10:00:00Z',
         status: 'complete'
       });
@@ -183,7 +183,7 @@ describe('ChatService Unit Tests', () => {
       expect(history[1]).toMatchObject({
         id: `${chatId}-1`,
         role: 'assistant',
-        content: 'I\'d be happy to help you find the perfect dog!',
+        content: 'I\'d be happy to help you create the right proposal!',
         timestamp: '2023-01-01T10:00:30Z',
         status: 'complete'
       });
@@ -241,11 +241,11 @@ describe('ChatService Unit Tests', () => {
     });
 
     it('should send message and handle streaming response', async () => {
-      const question = 'What breeds are good for families?';
+      const question = 'What models match a moderate risk profile?';
       const mockEvents: StreamEvent[] = [
         { chatId: 'chat1', delta: 'Great ', done: false },
         { chatId: 'chat1', delta: 'question! ', done: false },
-        { chatId: 'chat1', done: true, answer: 'Great question! Golden Retrievers are excellent family dogs.' }
+        { chatId: 'chat1', done: true, answer: 'Great question! Moderate models balance equities and fixed income.' }
       ];
       
       // Mock the async generator
@@ -268,7 +268,7 @@ describe('ChatService Unit Tests', () => {
       
       expect(onDelta).toHaveBeenCalledWith('Great ');
       expect(onDelta).toHaveBeenCalledWith('Great question! ');
-      expect(onComplete).toHaveBeenCalledWith('chat1', 'Great question! Golden Retrievers are excellent family dogs.');
+      expect(onComplete).toHaveBeenCalledWith('chat1', 'Great question! Moderate models balance equities and fixed income.');
       
       const state = stateManager.getState();
       expect(state.isSending).toBe(false);

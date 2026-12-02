@@ -177,7 +177,7 @@ function startServer(): void {
   });
 
   server.listen(PORT, HOST, () => {
-    console.log(`🚀 Pooch Palace UI Server running at http://${HOST}:${PORT}/`);
+    console.log(`🚀 Finance Proposal UI Server running at http://${HOST}:${PORT}/`);
     console.log(`📁 Serving files from: ${path.join(__dirname, '..')}`);
     console.log(`🔧 Built assets served from: ${path.join(__dirname, '..', 'dist')}`);
     console.log(`🔗 Assistant API URL: ${config.assistantBaseUrl}`);

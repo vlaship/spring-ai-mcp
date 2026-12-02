@@ -316,7 +316,7 @@ describe('Utility Functions Property Tests', () => {
             // Set up localStorage mock to return the test value
             const storage: Record<string, string> = {};
             if (storedValue !== null) {
-              storage['pooch-palace-theme'] = storedValue;
+              storage['finance-proposal-theme'] = storedValue;
             }
             
             vi.stubGlobal('localStorage', {

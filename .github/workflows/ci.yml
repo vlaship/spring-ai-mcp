@@ -157,21 +157,21 @@ jobs:
         context: ./${{ matrix.component }}
         push: false
         tags: |
-          pooch-palace-${{ matrix.component }}:latest
-          pooch-palace-${{ matrix.component }}:${{ steps.tags.outputs.short_sha }}
-          pooch-palace-${{ matrix.component }}:${{ steps.tags.outputs.branch_tag }}
+          finance-proposal-${{ matrix.component }}:latest
+          finance-proposal-${{ matrix.component }}:${{ steps.tags.outputs.short_sha }}
+          finance-proposal-${{ matrix.component }}:${{ steps.tags.outputs.branch_tag }}
         cache-from: type=gha
         cache-to: type=gha,mode=max
         
     - name: Test Docker image
       run: |
         # Test that the image was built successfully
-        docker images pooch-palace-${{ matrix.component }}:latest
+        docker images finance-proposal-${{ matrix.component }}:latest
         
         # Basic smoke test - ensure container can start
         if [ "${{ matrix.component }}" = "ui" ]; then
           # For UI, test that it can start (will exit quickly but that's expected)
-          timeout 10s docker run --rm pooch-palace-${{ matrix.component }}:latest || true
+          timeout 10s docker run --rm finance-proposal-${{ matrix.component }}:latest || true
         fi
 
   # This job is used as a required status check for branch protection
@@ -192,7 +192,7 @@ jobs:
         
         if [[ "${{ needs.test.result }}" == "success" && "${{ needs.build.result }}" == "success" ]]; then
           echo "✅ All tests passed and Docker images built successfully!"
-          echo "🐕 Pooch Palace is ready for deployment!"
+          echo "Finance Proposal Assistant is ready for deployment!"
           exit 0
         elif [[ "${{ needs.test.result }}" == "success" ]]; then
           echo "✅ All tests passed"
