@@ -3,10 +3,21 @@ FROM maven:3.9-eclipse-temurin-25 AS build
 WORKDIR /app
 
 COPY pom.xml .
-RUN mvn dependency:go-offline -B
+# Retry: Maven Central can return 429 during parallel CI Docker builds.
+RUN for i in 1 2 3 4 5; do \
+      mvn -B \
+        -Daether.connector.http.retryHandler.count=5 \
+        -Daether.connector.http.retryHandler.interval=2000 \
+        dependency:go-offline && break; \
+      echo "Maven go-offline attempt $i failed; retrying..."; \
+      sleep $((i * 20)); \
+      if [ "$i" -eq 5 ]; then exit 1; fi; \
+    done
 
 COPY src ./src
-RUN mvn clean package -DskipTests
+RUN mvn -B clean package -DskipTests \
+      -Daether.connector.http.retryHandler.count=5 \
+      -Daether.connector.http.retryHandler.interval=2000
 
 FROM eclipse-temurin:25-jre-jammy
 
