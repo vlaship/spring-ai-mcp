@@ -1,10 +1,6 @@
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
-  // TypeScript configuration
-  esbuild: {
-    target: 'es2020'
-  },
   test: {
     // Use happy-dom for DOM simulation
     environment: 'happy-dom',

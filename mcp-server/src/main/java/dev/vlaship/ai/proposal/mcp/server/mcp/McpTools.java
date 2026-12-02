@@ -12,7 +12,6 @@ import dev.vlaship.ai.proposal.mcp.server.dto.RiskResponse;
 import dev.vlaship.ai.proposal.mcp.server.service.ProposalService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.jspecify.annotations.NullMarked;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Service;
@@ -21,7 +20,6 @@ import java.util.List;
 
 @Slf4j
 @Service
-@NullMarked
 @RequiredArgsConstructor
 public class McpTools {
 

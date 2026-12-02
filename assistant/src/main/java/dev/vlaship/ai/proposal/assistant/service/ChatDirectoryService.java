@@ -9,17 +9,16 @@ import dev.vlaship.ai.proposal.assistant.repository.ChatMemoryRepository;
 import dev.vlaship.ai.proposal.assistant.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.jspecify.annotations.NullMarked;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 @Slf4j
 @Service
-@NullMarked
 @RequiredArgsConstructor
 public class ChatDirectoryService {
 
@@ -48,7 +47,7 @@ public class ChatDirectoryService {
         var chat = findChat(userId, chatId);
         log.debug("Fetching chat history for chatId={} (user={})", chatId, userId);
         return chatMemoryRepository
-                .findByConversationId(chat.chatId())
+                .findByConversationId(Objects.requireNonNull(chat.chatId()))
                 .stream()
                 .map(ChatMessageResponse::from)
                 .toList();

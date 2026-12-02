@@ -2,7 +2,6 @@ package dev.vlaship.ai.proposal.assistant.repository;
 
 import dev.vlaship.ai.proposal.assistant.model.Message;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.NullMarked;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -14,7 +13,6 @@ import java.util.List;
 import java.util.UUID;
 
 @Repository
-@NullMarked
 @RequiredArgsConstructor
 public class ChatMemoryRepository {
 
@@ -25,10 +23,21 @@ public class ChatMemoryRepository {
     public List<Message> findByConversationId(UUID conversationId) {
         return jdbcTemplate.query(
                 """
-                        select type, content, timestamp
-                        from spring_ai_chat_memory
-                        where conversation_id = :conversationId
-                        order by timestamp;
+                        select role, content, ts
+                        from (
+                            select type as role, content, timestamp as ts
+                            from spring_ai_chat_memory
+                            where conversation_id = :conversationId
+                            union all
+                            select message_type, message_content, "timestamp"
+                            from ai_session_event
+                            where session_id = :conversationId
+                              and event_type = 'MESSAGE'
+                              and synthetic = false
+                              and message_type is not null
+                              and message_content is not null
+                        ) history
+                        order by ts;
                         """,
                 new MapSqlParameterSource("conversationId", conversationId.toString()),
                 CHAT_MESSAGE_ROW_MAPPER
@@ -39,9 +48,9 @@ public class ChatMemoryRepository {
 
         @Override
         public Message mapRow(ResultSet rs, int rowNum) throws SQLException {
-            var type = rs.getString("type");
+            var type = rs.getString("role");
             var content = rs.getString("content");
-            var timestamp = rs.getTimestamp("timestamp");
+            var timestamp = rs.getTimestamp("ts");
 
             if (type == null || content == null || timestamp == null) {
                 throw new SQLException("Chat memory rows must have non-null type, content, and timestamp");

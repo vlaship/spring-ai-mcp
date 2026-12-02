@@ -9,7 +9,6 @@ import dev.vlaship.ai.proposal.assistant.service.ChatAssistantService;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.NullMarked;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
@@ -23,7 +22,6 @@ import java.util.UUID;
 import reactor.core.publisher.Flux;
 
 @Validated
-@NullMarked
 @RestController
 @RequiredArgsConstructor
 public class AssistantController {

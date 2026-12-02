@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "TypeScript UI for Finance Proposal AI Assistant",
   "main": "dist/index.js",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "build": "tsc && npm run copy-assets",
     "build:server": "tsc --project tsconfig.server.json && mv dist/server.js dist/server.cjs",
@@ -36,15 +39,15 @@
     "test:run:parallel": "node scripts/run-tests.js --parallel"
   },
   "devDependencies": {
-    "@types/node": "^24.10.2",
-    "@vitest/coverage-v8": "^4.0.15",
-    "@vitest/ui": "^4.0.15",
-    "fast-check": "^4.4.0",
-    "happy-dom": "^20.0.11",
-    "msw": "^2.12.4",
-    "rimraf": "^5.0.0",
-    "typescript": "^5.3.0",
-    "vitest": "^4.0.15"
+    "@types/node": "^26.6.11",
+    "@vitest/coverage-v8": "^5.1.2",
+    "@vitest/ui": "^5.1.2",
+    "fast-check": "^4.11.0",
+    "happy-dom": "^21.0.4",
+    "msw": "^3.0.8",
+    "rimraf": "^6.1.4",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   },
   "keywords": [
     "typescript",

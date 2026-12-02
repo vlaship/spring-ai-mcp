@@ -1,5 +1,6 @@
 package dev.vlaship.ai.proposal.assistant.model;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.Table;
@@ -10,9 +11,9 @@ import java.util.UUID;
 @Table("chats")
 public record Chat(
         @Column("chat_id")
-        @Id UUID chatId,
+        @Id @Nullable UUID chatId,
         @Column("user_id") UUID userId,
-        String title,
+        @Nullable String title,
         @Column("created_at") Instant createdAt
 ) {
     public Chat withId(UUID generate) {

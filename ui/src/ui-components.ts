@@ -171,10 +171,10 @@ export class UIComponents {
   startPendingStatusAnimation(messageId: string): number {
     let frame = 0;
     const updateText = () => {
-      const escapedMessageId = CSS.escape(messageId);
-      const messageBody = this.chatHistory.querySelector(
-        `[data-message-id="${escapedMessageId}"] .${CSS_CLASSES.chatBubbleText}`
-      );
+      const messageElement = Array.from(
+        this.chatHistory.querySelectorAll<HTMLElement>('[data-message-id]')
+      ).find((el) => el.dataset.messageId === messageId);
+      const messageBody = messageElement?.querySelector(`.${CSS_CLASSES.chatBubbleText}`) ?? null;
       if (!messageBody) {
         return;
       }

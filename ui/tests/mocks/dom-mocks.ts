@@ -281,7 +281,11 @@ export function setupDOMMocks() {
   });
 
   // Apply fetch mock
-  global.fetch = mockFetch;
+  Object.defineProperty(global, 'fetch', {
+    value: mockFetch,
+    writable: true,
+    configurable: true
+  });
 
   // Apply console mocks
   Object.assign(console, mockConsole);

@@ -14,7 +14,7 @@ Use this runbook to start and verify the Finance Proposal Assistant services loc
 ## 1. Check Environment Configuration
 
 1. Verify that `.env` exists at the repository root.
-2. If `.env` does not exist, copy `example.env` to `.env` and set `DB_USER`, `DB_PASS`, `DB_NAME`, `DB_SCHEMA`, `OPENAI_API_KEY`, or `AZURE_OPENAI_*` variables as needed.
+2. If `.env` does not exist, copy `example.env` to `.env` and set `DB_USER`, `DB_PASS`, `DB_NAME`, `DB_SCHEMA`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, or `AZURE_OPENAI_*` variables as needed.
 
 ## 2. Start PostgreSQL and Ollama
 
@@ -49,8 +49,8 @@ cd assistant
 mvn spring-boot:run -Dspring-boot.run.profiles=ollama
 ```
 
-- **OpenAI or LM Studio**: Uncomment `spring-ai-starter-model-openai` in `assistant/pom.xml` before using `openai` or `llm-studio` profiles.
-- **Azure OpenAI**: Uncomment `spring-ai-starter-model-azure-openai` in `assistant/pom.xml` and follow `AZURE_OPENAI_SETUP.md` before using the `azure` profile.
+- **OpenAI, OpenRouter, or LM Studio**: `spring-ai-starter-model-openai` is already active in `assistant/pom.xml`. Use `-Dspring-boot.run.profiles=openai`, `openrouter` (see `OPENROUTER_SETUP.md`), or `llm-studio`.
+- **Azure OpenAI**: Follow `AZURE_OPENAI_SETUP.md` before using the `azure` profile.
 - **Embeddings**: `POST` financial strategy documents to `http://localhost:8081/proposal-assistant-service/embeddings` (see `http/ask.http`).
 
 ## 5. Start `ui`

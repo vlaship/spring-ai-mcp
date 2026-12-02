@@ -1,7 +1,12 @@
 spring:
   application:
     name: proposal-assistant-service
+  autoconfigure:
+    exclude: org.springframework.ai.model.chat.memory.autoconfigure.ChatMemoryAutoConfiguration
   ai:
+    model:
+      chat: ollama
+      embedding: ollama
     mcp:
       client:
         streamable-http:
@@ -14,12 +19,10 @@ spring:
         initialize-schema: false
         schema-name: ${DB_SCHEMA}
 
-    chat:
-      memory:
-        repository:
-          jdbc:
-            schema: ${DB_SCHEMA}
-            initialize-schema: never
+    session:
+      repository:
+        jdbc:
+          initialize-schema: never
 
   threads:
     virtual:

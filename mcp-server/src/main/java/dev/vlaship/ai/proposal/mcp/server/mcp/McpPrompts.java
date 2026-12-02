@@ -2,7 +2,6 @@ package dev.vlaship.ai.proposal.mcp.server.mcp;
 
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.mcp.annotation.McpArg;
 import org.springframework.ai.mcp.annotation.McpPrompt;
@@ -10,7 +9,6 @@ import org.springframework.stereotype.Service;
 
 @Slf4j
 @Service
-@NullMarked
 public class McpPrompts {
 
     @McpPrompt(
@@ -19,7 +17,7 @@ public class McpPrompts {
     )
     public String getClientAccountsPrompt(
             @McpArg(name = "faId", description = "4-character Financial Advisor ID", required = true) String faId,
-            @McpArg(name = "clientName", description = "Client name to search for", required = false) @Nullable String clientName
+            @McpArg(name = "clientName", description = "Client name to search for") @Nullable String clientName
     ) {
         log.debug("MCP Prompt called: get-client-accounts faId={} clientName={}", faId, clientName);
 

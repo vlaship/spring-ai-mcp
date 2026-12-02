@@ -8,7 +8,6 @@ import dev.vlaship.ai.proposal.assistant.model.User;
 import dev.vlaship.ai.proposal.assistant.service.ChatDirectoryService;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.NullMarked;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -17,7 +16,6 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.UUID;
 
-@NullMarked
 @RestController
 @RequiredArgsConstructor
 public class ChatDirectoryController {

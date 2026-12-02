@@ -1,7 +1,7 @@
 ---
 name: mcp-tool-authoring
 description: >-
-  Create or update Spring AI 2.0 MCP tools and prompts in mcp-server and verify
+  Create or update Spring AI 2.1 MCP tools and prompts in mcp-server and verify
   tool consumption in assistant over Streamable HTTP. Use when adding financial
   proposal tools or prompts, updating MCP annotations, or debugging MCP
   transport configuration.

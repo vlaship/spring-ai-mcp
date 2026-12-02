@@ -5,7 +5,6 @@ import com.fasterxml.uuid.NoArgGenerator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.MapUtils;
-import org.jspecify.annotations.NullMarked;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.scheduling.annotation.Async;
@@ -15,7 +14,6 @@ import java.util.List;
 
 @Slf4j
 @Service
-@NullMarked
 @RequiredArgsConstructor
 public class EmbeddingService {
 

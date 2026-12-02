@@ -121,6 +121,7 @@ describe('Utility Functions Property Tests', () => {
         fc.oneof(
           // Valid ISO timestamps
           fc.date({ min: new Date('1970-01-01'), max: new Date('2100-12-31') })
+            .filter(d => !isNaN(d.getTime()))
             .map(d => d.toISOString()),
           // Invalid timestamp strings
           fc.string(),
@@ -377,10 +378,13 @@ describe('Utility Functions Property Tests', () => {
         fc.oneof(
           // Valid timestamps - various formats and edge cases
           fc.date({ min: new Date('1970-01-01'), max: new Date('2100-12-31') })
+            .filter(d => !isNaN(d.getTime()))
             .map(d => d.toISOString()),
           fc.date({ min: new Date('1970-01-01'), max: new Date('2100-12-31') })
+            .filter(d => !isNaN(d.getTime()))
             .map(d => d.toString()),
           fc.date({ min: new Date('1970-01-01'), max: new Date('2100-12-31') })
+            .filter(d => !isNaN(d.getTime()))
             .map(d => d.getTime().toString()),
           
           // Edge case timestamps
@@ -459,7 +463,7 @@ describe('Utility Functions Property Tests', () => {
             type: fc.constant('formatTimestamp'),
             input: fc.option(
               fc.oneof(
-                fc.date().map(d => d.toISOString()),
+                fc.date().filter(d => !isNaN(d.getTime())).map(d => d.toISOString()),
                 fc.string(),
                 fc.constant(null)
               ),

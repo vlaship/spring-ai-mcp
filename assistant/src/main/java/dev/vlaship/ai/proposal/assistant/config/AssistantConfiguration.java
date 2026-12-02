@@ -6,18 +6,19 @@ import com.fasterxml.uuid.Generators;
 import com.fasterxml.uuid.NoArgGenerator;
 
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
+import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.client.advisor.vectorstore.QuestionAnswerAdvisor;
-import org.springframework.ai.chat.memory.MessageWindowChatMemory;
-import org.springframework.ai.chat.memory.repository.jdbc.JdbcChatMemoryRepository;
 import org.springframework.ai.mcp.SyncMcpToolCallbackProvider;
+import org.springframework.ai.session.EventFilter;
+import org.springframework.ai.session.SessionService;
+import org.springframework.ai.session.advisor.SessionAdvisors;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.relational.core.mapping.event.BeforeConvertCallback;
 import org.springframework.scheduling.annotation.EnableAsync;
 
-import javax.sql.DataSource;
+import java.util.ArrayList;
 
 @EnableAsync
 @Configuration
@@ -27,13 +28,19 @@ public class AssistantConfiguration {
     ChatClient proposalAssistantChatClient(
             SyncMcpToolCallbackProvider syncMcpToolCallbackProvider,
             QuestionAnswerAdvisor questionAnswerAdvisor,
-            MessageChatMemoryAdvisor messageChatMemoryAdvisor,
+            SessionService sessionService,
             ChatClient.Builder builder
     ) {
+        var advisors = new ArrayList<Advisor>();
+        advisors.add(questionAnswerAdvisor);
+        advisors.addAll(SessionAdvisors.builder(sessionService)
+                .memory(memory -> memory.eventFilter(EventFilter.lastN(20)))
+                .build());
+
         return builder
                 .defaultSystem(AssistantConstants.ASSISTANT_SYSTEM_PROMPT)
-                .defaultAdvisors(questionAnswerAdvisor, messageChatMemoryAdvisor)
-                .defaultToolCallbacks(syncMcpToolCallbackProvider)
+                .defaultAdvisors(advisors)
+                .defaultTools(syncMcpToolCallbackProvider)
                 .build();
     }
 
@@ -41,21 +48,6 @@ public class AssistantConfiguration {
     ChatClient summarizeClient(ChatClient.Builder builder) {
         return builder
                 .defaultSystem(AssistantConstants.SUMMARY_SYSTEM_PROMPT)
-                .build();
-    }
-
-    @Bean
-    MessageChatMemoryAdvisor messageChatMemoryAdvisor(DataSource dataSource) {
-        var jdbc = JdbcChatMemoryRepository
-                .builder()
-                .dataSource(dataSource)
-                .build();
-        var mwa = MessageWindowChatMemory
-                .builder()
-                .chatMemoryRepository(jdbc)
-                .build();
-        return MessageChatMemoryAdvisor
-                .builder(mwa)
                 .build();
     }
 

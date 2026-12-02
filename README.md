@@ -2,10 +2,10 @@
 
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Java Version](https://img.shields.io/badge/Java-25-orange)](https://www.oracle.com/java/technologies/javase-downloads.html)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.0-brightgreen.svg)](https://spring.io/projects/spring-boot)
-[![Spring AI](https://img.shields.io/badge/Spring%20AI-2.0.0-blue.svg)](https://docs.spring.io/spring-ai/reference/)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2.0-brightgreen.svg)](https://spring.io/projects/spring-boot)
+[![Spring AI](https://img.shields.io/badge/Spring%20AI-2.1.0-blue.svg)](https://docs.spring.io/spring-ai/reference/)
 
-Demo workspace showcasing AI-assisted workflows for **Finance Proposal Assistant**, helping financial advisors create investment proposals. Features Spring AI 2.0 with MCP (Model Context Protocol) Streamable HTTP tool calling and RAG (Retrieval-Augmented Generation) over pgvector.
+Demo workspace showcasing AI-assisted workflows for **Finance Proposal Assistant**, helping financial advisors create investment proposals. Features Spring AI 2.1 with MCP (Model Context Protocol) Streamable HTTP tool calling and RAG (Retrieval-Augmented Generation) over pgvector.
 
 ## Components
 
@@ -23,14 +23,15 @@ Demo workspace showcasing AI-assisted workflows for **Finance Proposal Assistant
 | `http/` | HTTP request samples (`ask.http`) for manual testing |
 | `docker-compose.yaml`, `.env`, `example.env` | Infrastructure and environment configuration |
 | `AZURE_OPENAI_SETUP.md` | Guide for configuring Azure OpenAI (`azure` profile) |
+| `OPENROUTER_SETUP.md` | Guide for configuring OpenRouter (`openrouter` profile) |
 
 ## Key Features
 
 * **Financial Proposal Workflow** - Retrieve clients by 4-character FA ID, inspect accounts, evaluate risk profiles, browse investment models, and create proposals
 * **RAG Integration** - pgvector-backed retrieval (`vector_store_small` / `vector_store_large`) for financial guidelines and strategy documents
 * **Chat Memory** - JDBC-persisted conversation history (`MessageChatMemoryAdvisor`) with automatic title generation
-* **MCP Tools & Prompts** - Spring AI 2.0 `@McpTool` and `@McpPrompt` over Streamable HTTP (`/mcp`)
-* **Multi-Model Support** - Ollama, OpenAI, Azure OpenAI ([AZURE_OPENAI_SETUP.md](./AZURE_OPENAI_SETUP.md)), and LM Studio profiles
+* **MCP Tools & Prompts** - Spring AI 2.1 `@McpTool` and `@McpPrompt` over Streamable HTTP (`/mcp`)
+* **Multi-Model Support** - Ollama, OpenAI, Azure OpenAI ([AZURE_OPENAI_SETUP.md](./AZURE_OPENAI_SETUP.md)), OpenRouter ([OPENROUTER_SETUP.md](./OPENROUTER_SETUP.md)), and LM Studio profiles
 * **TypeScript UI** - Modern web interface with dark/light/auto theme support
 
 ## Quick Start
@@ -59,7 +60,7 @@ open http://localhost:3000
 
 ### Local Development
 
-**Prerequisites:** Java 25, Maven 3.9+, Node.js 20+, Docker Desktop
+**Prerequisites:** Java 25, Maven 3.9+, Node.js 22+, Docker Desktop
 
 ```powershell
 # 1. Configure environment

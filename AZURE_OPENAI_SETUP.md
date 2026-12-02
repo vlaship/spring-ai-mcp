@@ -10,16 +10,9 @@ This guide explains how to configure the Finance Proposal Assistant to use Azure
 
 ## Configuration Steps
 
-### 1. Enable Azure OpenAI Dependency
+### 1. OpenAI starter
 
-Uncomment the Azure OpenAI dependency in `assistant/pom.xml`:
-
-```xml
-<dependency>
-    <groupId>org.springframework.ai</groupId>
-    <artifactId>spring-ai-starter-model-azure-openai</artifactId>
-</dependency>
-```
+Spring AI 2.1 reaches Azure OpenAI and Microsoft Foundry through `spring-ai-starter-model-openai`. That dependency is already in `assistant/pom.xml`. The `spring-ai-starter-model-azure-openai` artifact is not in the 2.1 BOM.
 
 ### 2. Configure Environment Variables
 
@@ -57,18 +50,20 @@ The Azure OpenAI configuration is defined in `assistant/src/main/resources/appli
 ```yaml
 spring:
   ai:
-    azure:
-      openai:
-        api-key: ${AZURE_OPENAI_API_KEY}
-        endpoint: ${AZURE_OPENAI_ENDPOINT}
-        chat:
-          options:
-            deployment-name: ${AZURE_OPENAI_CHAT_DEPLOYMENT_NAME:gpt-4o}
-            temperature: 0.7
-
-        embedding:
-          options:
-            deployment-name: ${AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME:text-embedding-3-small}
+    model:
+      chat: openai
+      embedding: openai
+    openai:
+      api-key: ${AZURE_OPENAI_API_KEY}
+      base-url: ${AZURE_OPENAI_ENDPOINT}
+      chat:
+        microsoft-foundry: true
+        microsoft-deployment-name: ${AZURE_OPENAI_CHAT_DEPLOYMENT_NAME:gpt-4o}
+        options:
+          temperature: 0.7
+      embedding:
+        microsoft-foundry: true
+        microsoft-deployment-name: ${AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME:text-embedding-3-small}
 
     vectorstore:
       pgvector:
@@ -78,7 +73,8 @@ spring:
 
 ### Key Configuration Options
 
-- **deployment-name**: The name of your deployed model in Azure OpenAI (not the model name itself)
+- **microsoft-deployment-name**: The name of your deployed model in Microsoft Foundry (not the model name itself)
+- **base-url**: The resource endpoint, for example `https://your-resource-name.openai.azure.com/`
 - **temperature**: Controls randomness in responses (0.0 = deterministic, 1.0 = creative)
 - **dimensions**: Must match your embedding model's output dimensions (1536 for text-embedding-3-small)
 

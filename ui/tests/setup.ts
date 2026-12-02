@@ -1,6 +1,6 @@
 import { beforeAll, afterEach, afterAll, beforeEach, vi } from 'vitest';
 import { setupServer } from 'msw/node';
-import { defaultHandlers, mockUtils } from './mocks/api-mocks.js';
+import { apiMocks, defaultHandlers, mockUtils } from './mocks/api-mocks.js';
 import { setupDOMMocks, cleanupDOMMocks } from './mocks/dom-mocks.js';
 import { domUtils } from './utils/test-helpers.js';
 
@@ -16,7 +16,7 @@ export const server = setupServer(...defaultHandlers);
 beforeAll(() => {
   // Start MSW server
   server.listen({ 
-    onUnhandledRequest: 'warn' // Changed to warn to avoid noise from legitimate requests
+    onUnhandledFrame: 'warn' // Changed to warn to avoid noise from legitimate requests
   });
   
   // Setup DOM and browser API mocks
@@ -137,7 +137,6 @@ export const testConfig = {
    * Configures server to use error handlers for testing error conditions
    */
   useErrorHandlers() {
-    const { apiMocks } = require('./mocks/api-mocks.js');
     server.use(
       apiMocks.getUsersError,
       apiMocks.getChatsError,
@@ -151,7 +150,6 @@ export const testConfig = {
    * Configures server to use malformed response handlers
    */
   useMalformedHandlers() {
-    const { apiMocks } = require('./mocks/api-mocks.js');
     server.use(
       apiMocks.getUsersMalformed,
       apiMocks.getChatsMalformed
@@ -162,7 +160,6 @@ export const testConfig = {
    * Configures server to use timeout handlers
    */
   useTimeoutHandlers() {
-    const { apiMocks } = require('./mocks/api-mocks.js');
     server.use(
       apiMocks.getUsersTimeout
     );

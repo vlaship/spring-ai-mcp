@@ -9,10 +9,9 @@ import dev.vlaship.ai.proposal.assistant.repository.ChatRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
-import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.session.advisor.SessionAdvisors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,7 +23,6 @@ import reactor.core.publisher.Mono;
 
 @Slf4j
 @Service
-@NullMarked
 @RequiredArgsConstructor
 public class ChatAssistantService {
 
@@ -37,13 +35,14 @@ public class ChatAssistantService {
     public AnswerResponse ask(UUID userId, String question, @Nullable UUID chatId) {
         log.debug("Processing ask request for userId={} chatId={}", userId, chatId);
 
-        String sanitizedQuestion = Objects.requireNonNull(StringUtils.trimToEmpty(question));
+        var sanitizedQuestion = Objects.requireNonNull(StringUtils.trimToEmpty(question));
         var resolvedChat = resolveChat(chatId, userId);
+        var resolvedChatId = Objects.requireNonNull(resolvedChat.chatId());
 
         var answer = proposalAssistantChatClient
                 .prompt()
                 .user(sanitizedQuestion)
-                .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, Objects.requireNonNull(resolvedChat.chatId()).toString()))
+                .advisors(SessionAdvisors.session(resolvedChatId.toString()))
                 .call()
                 .content();
 
@@ -55,12 +54,13 @@ public class ChatAssistantService {
 
         var sanitizedQuestion = StringUtils.trimToEmpty(question);
         var resolvedChat = resolveChat(chatId, userId);
+        var resolvedChatId = Objects.requireNonNull(resolvedChat.chatId());
         var builder = new StringBuilder();
 
         var stream = proposalAssistantChatClient
                 .prompt()
                 .user(sanitizedQuestion)
-                .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, Objects.requireNonNull(resolvedChat.chatId()).toString()))
+                .advisors(SessionAdvisors.session(resolvedChatId.toString()))
                 .stream()
                 .content();
 
@@ -68,25 +68,25 @@ public class ChatAssistantService {
                 .filter(StringUtils::isNotEmpty)
                 .map(chunk -> {
                     builder.append(chunk);
-                    return AnswerStreamEvent.delta(resolvedChat.chatId(), chunk);
+                    return AnswerStreamEvent.delta(resolvedChatId, chunk);
                 });
 
         var completion = Mono.fromCallable(() -> {
             var finalAnswer = builder.toString();
             finalizeAnswer(resolvedChat, sanitizedQuestion, finalAnswer);
-            return AnswerStreamEvent.completed(resolvedChat.chatId(), finalAnswer);
+            return AnswerStreamEvent.completed(resolvedChatId, finalAnswer);
         });
 
         return Flux
                 .concat(
-                        Mono.just(AnswerStreamEvent.delta(resolvedChat.chatId(), "")),
+                        Mono.just(AnswerStreamEvent.delta(resolvedChatId, "")),
                         deltas,
                         completion
                 )
                 .onErrorResume(ex -> {
-                    log.error("Streaming ask request failed for userId={} chatId={}", userId, resolvedChat.chatId(), ex);
+                    log.error("Streaming ask request failed for userId={} chatId={}", userId, resolvedChatId, ex);
                     var message = StringUtils.defaultIfBlank(ex.getMessage(), "Unexpected error while contacting the assistant");
-                    return Mono.just(AnswerStreamEvent.error(resolvedChat.chatId(), message));
+                    return Mono.just(AnswerStreamEvent.error(resolvedChatId, message));
                 });
     }
 
@@ -102,13 +102,14 @@ public class ChatAssistantService {
     }
 
     private AnswerResponse finalizeAnswer(Chat resolvedChat, String sanitizedQuestion, @Nullable String answer) {
+        var resolvedChatId = Objects.requireNonNull(resolvedChat.chatId());
         if (StringUtils.isBlank(answer)) {
-            return new AnswerResponse(resolvedChat.chatId(), null);
+            return new AnswerResponse(resolvedChatId, null);
         }
 
         var chatToSave = resolvedChat;
         if (StringUtils.isBlank(resolvedChat.title())) {
-            log.debug("Generating title for userId={} chatId={}", resolvedChat.userId(), resolvedChat.chatId());
+            log.debug("Generating title for userId={} chatId={}", resolvedChat.userId(), resolvedChatId);
             var generatedTitle = summarizeTitle(sanitizedQuestion, answer);
             if (generatedTitle != null) {
                 chatToSave = chatToSave.withTitle(generatedTitle);
@@ -119,7 +120,7 @@ public class ChatAssistantService {
             chatRepository.save(chatToSave);
         }
 
-        return new AnswerResponse(resolvedChat.chatId(), answer);
+        return new AnswerResponse(resolvedChatId, answer);
     }
 
     @Nullable

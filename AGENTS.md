@@ -13,11 +13,12 @@ This repository hosts two Spring Boot applications and one TypeScript web UI for
 | `.agents/` | Antigravity workspace skills and the `finance-proposal-mcp` plugin. |
 | `docker-compose.yaml`, `.env`, `example.env` | Local infrastructure and environment configuration for PostgreSQL (pgvector), Ollama, and services. |
 | `AZURE_OPENAI_SETUP.md` | Configuration guide for the `azure` Spring profile. |
+| `OPENROUTER_SETUP.md` | Configuration guide for the `openrouter` Spring profile. |
 
 ## Tech Stack and Build Commands
 
-- **Backend**: Java 25, Maven 3.9+, Spring Boot `4.1.0`, Spring AI `2.0.0`, MapStruct `1.6.3`, SpringDoc OpenAPI `3.2.1`, Lombok `1.18.46`, JSpecify (`@NullMarked` / `@Nullable`), Liquibase, PostgreSQL 18 (`pgvector/pgvector:pg18`).
-- **Frontend**: Node.js 20+, TypeScript `5.3`, Vitest `4`, Happy DOM, MSW, Fast-Check.
+- **Backend**: Java 25, Maven 3.9+, Spring Boot `4.2.0`, Spring AI `2.1.0`, MapStruct `1.6.3`, SpringDoc OpenAPI `3.2.1`, Lombok `1.18.48`, JSpecify (`@NullMarked` / `@Nullable`), Liquibase, PostgreSQL 18 (`pgvector/pgvector:pg18`).
+- **Frontend**: Node.js 22+, TypeScript `7.0`, Vitest `5`, Happy DOM, MSW, Fast-Check.
 - **Commands**:
   - `mcp-server`: `cd mcp-server; mvn clean test` and `mvn spring-boot:run`
   - `assistant`: `cd assistant; mvn clean test` and `mvn spring-boot:run -Dspring-boot.run.profiles=ollama`
@@ -34,16 +35,17 @@ This repository hosts two Spring Boot applications and one TypeScript web UI for
   - `GET /chats` (`ChatDirectoryController`) – lists chat summaries for `X-User-Id`.
   - `GET /chats/{chatId}` (`ChatDirectoryController`) – returns message history for `X-User-Id` and `chatId`.
 - **Spring AI Configuration (`AssistantConfiguration`)**:
-  - `proposalAssistantChatClient`: uses `AssistantConstants.ASSISTANT_SYSTEM_PROMPT`, `QuestionAnswerAdvisor`, JDBC chat memory (`JdbcChatMemoryRepository` + `MessageWindowChatMemory` + `MessageChatMemoryAdvisor` scoped by `ChatMemory.CONVERSATION_ID`), and `SyncMcpToolCallbackProvider`.
+  - `proposalAssistantChatClient`: uses `AssistantConstants.ASSISTANT_SYSTEM_PROMPT`, `QuestionAnswerAdvisor`, JDBC session memory (`SessionService` from `spring-ai-starter-model-session-jdbc`, `SessionAdvisors` with `EventFilter.lastN(20)`, scoped by `SessionAdvisors.session(chatId)`), and `SyncMcpToolCallbackProvider` via `defaultTools`.
   - `summarizeClient`: uses `AssistantConstants.SUMMARY_SYSTEM_PROMPT` to generate short chat titles (max 60 characters).
 - **Profiles**:
   - `ollama`: `llama3.2:3b` chat + `nomic-embed-text` (768 dimensions, `vector_store_small`).
   - `openai`: `gpt-5-nano` chat + `text-embedding-3-small` (1536 dimensions, `vector_store_large`).
-  - `azure`: Azure OpenAI (`gpt-4o` + `text-embedding-3-small`, 1536 dimensions, `vector_store_large`; uncomment `spring-ai-starter-model-azure-openai` in `assistant/pom.xml`).
+  - `azure`: Microsoft Foundry through the OpenAI starter (`spring.ai.openai.chat.microsoft-foundry=true`, deployment `gpt-4o` + `text-embedding-3-small`, 1536 dimensions, `vector_store_large`). `spring-ai-starter-model-azure-openai` is not part of Spring AI 2.1.
+  - `openrouter`: OpenRouter gateway at `https://openrouter.ai/api/v1` (`openai/gpt-4o-mini` chat + `openai/text-embedding-3-small`, 1536 dimensions, `vector_store_large`; configurable via `OPENROUTER_*` env vars).
   - `llm-studio`: OpenAI-compatible LM Studio at `http://127.0.0.1:12345/v1` (768 dimensions, `vector_store_small`).
   - `docker`: container environment overrides (`MCP_SERVER_URL=http://mcp-server:8082/mcp`).
 - **Database Prerequisites**:
-  - Liquibase (`db/changelog/db.changelog-master.yaml`) creates `users`, `chats`, `spring_ai_chat_memory`, `vector_store_small`, and `vector_store_large`, and loads `users.csv`.
+  - Liquibase (`db/changelog/db.changelog-master.yaml`) creates `users`, `chats`, `spring_ai_chat_memory`, `ai_session`, `ai_session_index`, `ai_session_event`, `vector_store_small`, and `vector_store_large`, and loads `users.csv`. New turns are stored in `ai_session_event`. `GET /chats/{chatId}` reads that log and the older `spring_ai_chat_memory` rows.
   - Before first startup, create the target schema and `vector` extension in PostgreSQL:
 
   ```sql

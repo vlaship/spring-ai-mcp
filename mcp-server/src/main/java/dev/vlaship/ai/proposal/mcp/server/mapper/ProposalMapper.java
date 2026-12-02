@@ -20,14 +20,12 @@ import dev.vlaship.ai.proposal.mcp.server.model.Model;
 import dev.vlaship.ai.proposal.mcp.server.model.Proposal;
 import dev.vlaship.ai.proposal.mcp.server.model.Risk;
 import dev.vlaship.ai.proposal.mcp.server.model.Security;
-import org.jspecify.annotations.NullMarked;
 import org.mapstruct.InjectionStrategy;
 import org.mapstruct.Mapper;
 import org.mapstruct.MappingConstants;
 import org.mapstruct.NullValuePropertyMappingStrategy;
 import org.mapstruct.ReportingPolicy;
 
-@NullMarked
 @Mapper(
         componentModel = MappingConstants.ComponentModel.SPRING,
         unmappedTargetPolicy = ReportingPolicy.WARN,
@@ -39,7 +37,6 @@ public interface ProposalMapper {
     Account toModel(AccountRequest dto);
     Risk toModel(RiskRequest dto);
     Security toModel(SecurityRequest dto);
-    Model toModel(ModelRequest dto);
     Amount toModel(AmountRequest dto);
 
     ClientResponse toResponse(Client model);
