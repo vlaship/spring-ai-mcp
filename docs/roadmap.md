@@ -1,0 +1,452 @@
+# Finance Proposal Assistant Roadmap
+
+**Date:** 2026-12-02
+
+This file holds all plans for the assistant:
+
+- **Part 1** — backlog of Spring AI and MCP features (packages P00–P09).
+- **Part 2** — spec and implementation plan for each package in work.
+
+---
+
+## Part 1. Spring AI and MCP feature backlog
+
+**Status:** P00 is in `PLAN`. P01–P09 are an idea backlog.  
+**Scope:** Pet project to explore **Spring Boot 4.2**, **Spring AI 2.1**, and **MCP (Streamable HTTP)**.
+
+### Pet-project principles (no overengineering)
+
+1. **Prioritize AI and Spring AI learning value.** Build features that exercise Spring AI APIs (`ChatClient.entity()`, `Advisor` chains, Modular RAG, Multimodal `Media`, `Evaluator`, Micrometer `gen_ai.*`, and MCP annotations). Skip enterprise banking CRUD.
+2. **Store domain data in the existing PostgreSQL instance.** Use Spring Data JDBC and Liquibase (with CSV seed data, matching `assistant/`) in `mcp-server` for clients, accounts, risks, models, and proposals. Keep transient Spring AI `ChatResponse` objects (`PendingToolConfirmationStore`) in memory.
+3. **Keep demo auth simple.** Keep the `X-User-Id` header selector and 4-character `faId`.
+4. **The LLM does not calculate numbers.** Java `@McpTool` code calculates metrics and checks rules; the LLM explains results.
+5. **Every agent write action needs human confirmation.** Refactor `AssistantConfiguration.createProposalConfirmationPolicy()` to read `spring.ai.tools.confirmation.tools` (or MCP tool annotations) when you add a second write tool. Direct form submits (`POST /api/proposals`) are already human actions.
+6. **Keep existing contracts and tests green.** Keep `/ask`, `/ask/stream`, `/ask/decisions`, `/api/*`, `mvn clean test`, `npm run type-check`, and `npm run test:ci` passing.
+
+### Explicitly out of scope (cut as overengineering)
+
+- Enterprise auth and governance: OAuth2/OIDC (`Spring Security`), RBAC, four-eyes maker-checker approvals.
+- Banking regulatory bloat: wash-sale guards, tax-location optimizers, sanctions/CUSIP screening, KYC expiration gates, immutable WORM archives, bias drift monitors.
+- Heavy portals and corporate channels: client web portals, e-signatures, Slack/Teams bots, offline tablet PWAs, DOCX/XLSX report engines.
+- Distributed systems plumbing: PostgreSQL serialization of `ChatResponse` confirmations, out-of-band MCP `Idempotency-Key` headers, multi-provider Resilience4j failover, blue/green vector re-indexing, webhooks/message buses, scheduled batch campaigns.
+- Deep quantitative finance suites: Monte Carlo engines, bond duration ladders, ETF look-through, householding, historical crisis replay. One or two small Java calculators are enough to practice deterministic tool calling.
+
+### How to use this document
+
+- Do packages one by one. Before starting a package, add its spec and plan to Part 2.
+- Status values: `IDEA` → `SPEC` → `PLAN` → `BUILD` → `DONE`.
+- Effort sizes: `S` = 0.5–1 day, `M` = 2–3 days.
+
+### Status summary and suggested order
+
+| Wave | ID | Package | Spring AI / MCP focus | Status | Size |
+| --- | --- | --- | --- | --- | --- |
+| 0 | P00 | Proposal creation UX (confirmation card + builder) | Human-in-the-loop `ToolCallDecisions` + MCP REST | PLAN | M |
+| 1 | P01 | Structured output and AI auto-drafting | `ChatClient.entity()`, `BeanOutputConverter`, JSON Schema | IDEA | S |
+| 1 | P02 | Agent transparency and stream UX | Custom `StreamAdvisor`, NDJSON tool events, stream cancel | IDEA | S |
+| 2 | P03 | PostgreSQL persistence, validation, Text-to-SQL, and guardrails | `mcp-server` JDBC + `@McpTool` rules + `queryData` + `SafeGuardAdvisor` | IDEA | M |
+| 2 | P04 | Modular RAG and inline citations | `RetrievalAugmentationAdvisor`, `RewriteQueryTransformer`, `Filter.Expression` | IDEA | M |
+| 3 | P05 | Full MCP protocol showcase | `@McpResource`, `@McpPrompt` UI, `@McpComplete`, `@McpSampling`, `@McpElicitation` | IDEA | M |
+| 3 | P06 | Multimodal input and voice | `UserMessage` `Media`, Tika PDF reader, `TranscriptionModel` / Web Speech | IDEA | M |
+| 4 | P07 | Agentic workflows and client memory | Evaluator-Optimizer loop, model routing, custom memory `Advisor` | IDEA | M |
+| 4 | P08 | Spring AI Evaluators and GenAI observability | `RelevancyEvaluator`, `FactCheckingEvaluator`, Micrometer `gen_ai.*` + OTel | IDEA | S |
+| 5 | P09 | External search tool and generative UI charts | `ToolSearchToolCallingAdvisor`, `@Cacheable` external tool, inline chart specs in chat | IDEA | M |
+
+---
+
+### P00. Proposal creation UX
+
+- **Spec and plan:** Part 2, section P00.
+- **Scope:** Confirmation card for `pendingToolCalls` (`Allow` / `Deny` via `POST /ask/decisions`) and a lightweight proposal builder panel fed by MCP `/api/*`.
+
+---
+
+### P01. Structured output and AI auto-drafting
+
+Goal: practice Spring AI structured outputs (`ChatClient.entity()`) instead of parsing free-form LLM text.
+
+#### AI-0101. Auto-fill builder from free-text notes — `S`
+
+- Add `POST /proposals/draft` (or a "Fill form with AI" action) that uses `ChatClient.prompt()...call().entity(ProposalDraftResponse.class)`.
+- Advisor pastes a rough note ("Draft $50k moderate proposal for FA01 Client One"). The assistant calls read-only MCP tools, extracts typed fields + short field rationale, and pre-fills the P00 builder without submitting.
+- **Depends on:** P00 builder.
+
+#### AI-0102. Structured next-step chips — `S`
+
+- Return 2–3 context-aware follow-up actions (`suggestions: string[]`) at the end of an answer so the advisor can click one button to continue ("Validate suitability", "Compare models", "Explain for client").
+
+#### AI-0103. Devil's advocate critique — `S`
+
+- Action "Challenge this proposal" uses `.entity(ProposalCritique.class)` to return structured strengths, risks, and client questions for the active builder state or proposal.
+
+---
+
+### P02. Agent transparency and stream UX
+
+Goal: show live agent tool execution in the UI and let the user stop generation cleanly.
+
+#### AI-0201. Tool step events in `/ask/stream` — `S`
+
+- Extend `AnswerStreamEvent` with optional `toolEvent` (`started` / `finished`, tool name, duration ms).
+- Emit events around MCP tool execution (building on `ToolIterationLoggingAdvisor`) so the chat bubble displays live progress ("Calling `getAccountsByClient`…").
+
+#### AI-0202. Stream abort button — `S`
+
+- Add a "Stop" button in the chat composer using browser `AbortController` so cancelling the fetch cancels the backend Reactor `Flux`.
+
+---
+
+### P03. PostgreSQL persistence, validation, Text-to-SQL, and guardrails
+
+Goal: persist `mcp-server` domain data in the existing PostgreSQL container, unlock SQL-backed AI tools, and add deterministic validation and guardrails.
+
+#### AI-0301. PostgreSQL persistence for `mcp-server` and proposal edit — `M`
+
+- Connect `mcp-server` to the existing `postgres` service using `spring-boot-starter-data-jdbc` and Liquibase (dedicated schema or `mcp_` table prefix, with realistic CSV seed data for clients, accounts, risks, and models).
+- Persist created proposals and add `@McpTool` methods `getProposal(id)`, `listProposals(clientId)`, and `updateProposal(id, request)` (plus `GET /api/proposals` and `GET /api/proposals/{id}`).
+- Refactor `AssistantConfiguration.createProposalConfirmationPolicy()` to read tool names from `spring.ai.tools.confirmation.tools` so both `createProposal` and `updateProposal` pause for confirmation.
+
+#### AI-0302. Deterministic `validateProposal` and `calculateMetrics` tools — `S`
+
+- Add `@McpTool` `validateProposal(request)` (checks closed accounts, risk mismatch, concentration, positive amount) and `calculateMetrics(securities, amount)` (computes deterministic yield/volatility in Java).
+- Update the system prompt to run `validateProposal` before `createProposal` or `updateProposal` and show any warnings.
+
+#### AI-0303. Safe read-only Text-to-SQL tool (`queryData`) — `M`
+
+- Add `@McpTool` `queryData(sqlQuery)` (or natural-language-to-SQL helper) over read-only PostgreSQL views (`v_clients`, `v_accounts`, `v_proposals`) with `SELECT`-only check, forced `LIMIT`, and read-only transaction timeout.
+- **Depends on:** AI-0301.
+
+#### AI-0304. Spring AI `SafeGuardAdvisor` and prompt boundaries — `S`
+
+- Add Spring AI `SafeGuardAdvisor` (and clear `<data>` delimiters around tool/RAG payloads) to test prompt-injection and off-topic guardrails in the advisor chain.
+
+---
+
+### P04. Modular RAG and inline citations
+
+Goal: replace the starter `QuestionAnswerAdvisor` setup with Spring AI 2.x Modular RAG (`spring-ai-rag`).
+
+#### AI-0401. `RetrievalAugmentationAdvisor` with query rewriting — `M`
+
+- Switch from basic `QuestionAnswerAdvisor` to `RetrievalAugmentationAdvisor`.
+- Wire `RewriteQueryTransformer` (or `CompressionQueryTransformer`) so follow-up questions ("What about conservative clients?") are rewritten using chat context before querying pgvector.
+
+#### AI-0402. Metadata filtering and simple RAG inspector — `S`
+
+- Tag ingested documents with metadata (`category`, `riskLevel`) and pass `Filter.Expression` at query time.
+- Add `GET /embeddings` (list document titles/metadata) and `DELETE /embeddings/{id}` next to `POST /embeddings` so you can inspect and reset RAG data from the UI or `ask.http`.
+
+#### AI-0403. Inline RAG source footnotes — `S`
+
+- Read retrieved `Document` entries from `ChatResponse` advisor context (`DOCUMENT_CONTEXT`) and return `{ id, title, snippet }` citations on `AnswerResponse` and the final `AnswerStreamEvent`.
+- Render compact source chips below the assistant message.
+
+---
+
+### P05. Full MCP protocol showcase
+
+Goal: explore the rest of the Spring AI 2.1 MCP specification beyond basic `@McpTool` calls.
+
+#### AI-0501. MCP Prompts in UI and `@McpTool` annotations — `S`
+
+- Add `readOnlyHint`, `destructiveHint`, and `idempotentHint` metadata on `@McpTool` methods in `McpTools`.
+- Expose an `assistant` endpoint that lists `McpPrompts` (`get-client-accounts`, `create-investment-proposal`, `analyze-client-risk`, `list-all-clients`) via the MCP client and render them as quick-prompt buttons in the UI.
+
+#### AI-0502. `@McpResource` and `@McpComplete` — `M`
+
+- Publish model portfolio fact sheets and suitability guidelines from `mcp-server` as `@McpResource(uri = "proposal://models/{modelId}")` with `@McpComplete` argument auto-completion.
+- Let `assistant` (and external MCP clients like Claude Desktop or Antigravity) browse and attach resources.
+
+#### AI-0503. `@McpSampling` and `@McpElicitation` experiments — `M`
+
+- Experiment with MCP server-to-client callbacks:
+  - **Elicitation:** when a tool call lacks an investment horizon or currency, `mcp-server` requests the missing value from the client.
+  - **Sampling:** a `generateProposalSummary` MCP tool asks the client's `ChatModel` via MCP sampling to draft a short client-friendly rationale.
+
+---
+
+### P06. Multimodal input and voice
+
+Goal: practice Spring AI `Media` attachments, document readers, and audio models.
+
+#### AI-0601. Image and PDF upload in chat — `M`
+
+- Add file attachment support (`POST /ask/multimodal` or multipart stream) using Spring AI `UserMessage.builder().media(...)` for images/screenshots and `spring-ai-tika-document-reader` (`TikaDocumentReader`) for PDF statements.
+- Example flow: drop a screenshot or PDF of a client's current holdings and ask the assistant to compare it with model `R2-M1`.
+
+#### AI-0602. Voice input — `S`
+
+- Add a microphone button in the chat composer: use browser Web Speech API by default, plus an optional `POST /transcribe` endpoint backed by Spring AI `AudioTranscriptionModel` (`openai` profile).
+
+---
+
+### P07. Agentic workflows and client memory
+
+Goal: implement classic agentic patterns in plain Java with Spring AI `ChatClient` and custom `Advisor`s.
+
+#### AI-0701. Evaluator-Optimizer loop (Writer + Critic) — `M`
+
+- Implement a two-step `ChatClient` loop for client-facing proposal rationales:
+  1. `proposalAssistantChatClient` drafts the rationale;
+  2. a `criticChatClient` returns `.entity(EvaluationResult.class)` (`PASS` or `NEEDS_REVISION` + feedback);
+  3. if `NEEDS_REVISION`, run at most one revision pass before returning.
+
+#### AI-0702. Multi-model task routing — `S`
+
+- Decouple fast utility calls (`summarizeClient`, query rewrite, intent classification) from the main reasoning `ChatClient` so you can pair a small/fast model with a larger tool-calling model in one profile.
+
+#### AI-0703. Long-term advisor/client memory `Advisor` — `M`
+
+- Build a custom Spring AI `CallAdvisor` / `StreamAdvisor` that stores concise client facts and past `Deny` reasons (when an advisor clicks `Deny` with a note) and injects relevant facts into new chats for that advisor/client.
+
+---
+
+### P08. Spring AI Evaluators and GenAI observability
+
+Goal: test non-deterministic LLM behavior with Spring AI's native `Evaluator` API and inspect traces visually.
+
+#### AI-0801. JUnit eval tests with `RelevancyEvaluator` and `FactCheckingEvaluator` — `S`
+
+- Add an opt-in Maven test profile (`-Pevals`) that runs 5–10 reference scenarios against `ollama` or `openrouter` and asserts RAG grounding using Spring AI's `RelevancyEvaluator` and `FactCheckingEvaluator` plus expected MCP tool calls.
+
+#### AI-0802. OpenTelemetry + Micrometer `gen_ai.*` tracing — `S`
+
+- Enable Spring AI chat/tool observation content logging (dev-only) and add a lightweight collector/viewer (such as Arize Phoenix or Zipkin/Grafana) under an optional Docker Compose profile (`--profile observability`) to inspect prompts, token usage, and MCP latency spans.
+
+#### AI-0803. Single-click chat trace JSON — `S`
+
+- Add `GET /chats/{chatId}/trace` to dump `ai_session_event` turns and tool calls as formatted JSON for quick local prompt debugging.
+
+---
+
+### P09. External search tool and generative UI charts
+
+Goal: combine safe external data lookup with rich structured UI blocks inside chat bubbles.
+
+#### AI-0901. Pluggable market/news search tool — `S`
+
+- Add an optional `webSearch(query)` / `getMarketSnapshot(ticker)` tool (enabled only when an API key is set in `.env`, cached in memory with Spring `@Cacheable`) that returns source URLs for footnotes.
+
+#### AI-0902. Inline charts in chat (Generative UI) — `M`
+
+- Add a tool (or structured block) that emits a compact chart payload (for example, asset allocation bar/donut rendered with lightweight SVG or CSS in `ui-components.ts` — zero heavy chart library needed) right inside the assistant message.
+
+#### AI-0903. Dynamic tool discovery with `ToolSearchToolCallingAdvisor` — `S`
+
+- Replace eager injection of all tool schemas with Spring AI's `ToolSearchToolCallingAdvisor` (progressive tool disclosure) once the number of MCP and external tools grows across P03–P09, reducing prompt token overhead and tool selection ambiguity.
+
+---
+
+## Part 2. Package specs and plans
+
+### P00. Proposal creation UX
+
+#### P00 spec
+
+**Date:** 2026-12-02  
+**Status:** Approved direction (`PLAN`)
+
+##### Intent
+
+Advisors create investment proposals today only through chat. That path is hard to review and correct. Keep chat for Q&A and recommendations; move create onto structured UI controls.
+
+##### Goals
+
+- Show pending `createProposal` tool calls in chat and let the advisor click **Allow** or **Deny**.
+- Let advisors pick client, accounts, risk, model securities, and amount in a simple side panel.
+- Keep MCP tools and the assistant confirmation policy unchanged.
+
+##### Non-goals
+
+- Replace chat or remove MCP tools.
+- Map advisor `userId` to FA ID (demo keeps a 4-character `faId` input such as `FA01`).
+- Persist pending `ChatResponse` confirmations in PostgreSQL (`PendingToolConfirmationStore` stays in memory; `mcp-server` PostgreSQL persistence is tracked separately in `P03`).
+
+##### Known limits
+
+- Pending confirmation cards live in UI memory (`PendingToolConfirmationStore` is also in memory on `assistant`). A page reload or advisor switch clears UI cards; HTTP 404 from `POST /ask/decisions` also clears stale cards.
+- On `/ask/stream`, text streamed before `pendingToolCalls` stays visible in the UI during the session, though `ChatAssistantService.askStream` persists finalized chat title/answer only after the decision completes.
+
+##### Constraints
+
+- UI: framework-free TypeScript under `ui/`, Vitest coverage gates (90% global; 95% on `src/state.ts` and `src/chat-service.ts`).
+- Assistant already returns `pendingToolCalls` and accepts `POST /ask/decisions`.
+- MCP REST already exists at `/api/clients`, `/api/accounts`, `/api/risks`, `/api/models`, `/api/proposals` with CORS enabled.
+- Follow ASD-STE100 / УТР in docs; do not add `Co-authored-by` trailers.
+
+##### Design
+
+1. **Confirmation card** – rendered inside `renderChatHistory` whenever the active chat has `pendingToolCalls`. Shows tool name and formatted JSON arguments. One **Allow** button and one **Deny** button submit decisions for all awaiting calls (`requiresConfirmation === true`) in a single `POST /ask/decisions` request. Supports chained `pendingToolCalls` if `POST /ask/decisions` returns another pending list.
+2. **Proposal builder panel** – `faId` → client → accounts → risk → model → amount; loads options from MCP `/api/*` and submits via `POST /api/proposals`.
+3. **Chat** – stays independent for Q&A; builder submission never hides an open chat confirmation card.
+
+---
+
+#### P00 implementation plan
+
+> **Workspace skill:** Read `.agents/skills/ui-test-suite/SKILL.md` before running or debugging UI tests and coverage gates.
+
+**Goal:** Add confirmation cards for paused `createProposal` tool calls and a structured proposal builder panel fed by MCP REST.
+
+**Architecture:** Extend `ui/src/api.ts`, `state.ts`, `chat-service.ts`, and `ui-components.ts` to track `pendingToolCalls` per chat and call `POST /ask/decisions`. Inject `mcpBaseUrl` from `ui/src/server.ts` (`MCP_REST_URL`, default `http://localhost:8082`) and add a small `mcp-api.ts` + `proposal-builder.ts` module for `/api/*`.
+
+##### Global Constraints
+
+- Do not change MCP tool signatures or `ToolCallConfirmationPolicy`.
+- Keep `cd ui; npm run type-check; npm run build:all; npm run test:ci` green (90% global; 95% on `src/state.ts` and `src/chat-service.ts`).
+- Default MCP REST base URL: `http://localhost:8082` (root server URL, not `/mcp` and not Docker internal `http://mcp-server:8082`).
+- Keep `ui/src/app.ts` thin (event wiring only), because `app.ts` executes `app.initialize()` on module import.
+
+##### Review Focus
+
+- **Stream preamble preserved:** `AnswerStreamEvent.pending` omits `answer` (`undefined` on the wire). Always compute `const finalAnswer = answer ?? aggregatedAnswer;`. When `finalAnswer.trim()` is non-empty, resolve the assistant bubble with `finalAnswer`; when blank, call `clearAssistantPlaceholder` so no empty bubble remains above the card.
+- **No accidental card wipe:** `UIComponents.renderChatHistory` clears `chatHistory.innerHTML` on every call. Render pending tool-call cards inside `renderChatHistory` via `RenderOptions` so every re-render preserves the active chat's card (and hides the empty-chat placeholder when a card is shown).
+- **Single-click Allow/Deny:** Clicking Allow or Deny sends decisions for all `requiresConfirmation === true` items in one `POST /ask/decisions` call. No per-row radio-button state is needed.
+- **Invalid `faId` guard:** Builder trims `faId` and calls `/api/clients` only when length is 4 (optional 1-line hardening: add `@NotBlank @Size(min = 4, max = 4)` on `@RequestParam("faId")` in `ProposalController`).
+- **Chat isolation:** Switching chats or advisors shows only the selected chat's pending card (or clears all on advisor reset).
+
+---
+
+###### Task 1: Pending tool-call types and decisions API
+
+**Files:**
+- Modify: `ui/src/types.ts`
+- Modify: `ui/src/api.ts`
+- Create test: `ui/tests/unit/api-decisions.test.ts`
+
+**Interfaces:**
+- `PendingToolCall { readonly key: string; readonly name: string; readonly arguments: string | null; readonly requiresConfirmation: boolean }`
+- `StreamEvent`: add `readonly pendingToolCalls?: readonly PendingToolCall[] | null`, widen `readonly answer?: string | null`
+- `AskResponse`: `readonly chatId: string; readonly answer?: string | null; readonly pendingToolCalls?: readonly PendingToolCall[] | null`
+- `ToolCallDecisionInput { readonly key: string; readonly allow: boolean; readonly message?: string | null }`
+- `postToolCallDecisions(userId: string, body: { readonly chatId: string; readonly decisions: readonly ToolCallDecisionInput[] }): Promise<AskResponse>`
+
+Note: `ui/tsconfig.json` enables `exactOptionalPropertyTypes: true`; include `| null` on optional nullable fields. Set both `Content-Type: application/json` and `X-User-Id` in `postToolCallDecisions`.
+
+- [ ] **Step 1:** Write failing unit test in `ui/tests/unit/api-decisions.test.ts` verifying `POST /ask/decisions`, headers (`Content-Type`, `X-User-Id`), JSON body, and error propagation.
+- [ ] **Step 2:** Run `cd ui; npx vitest run tests/unit/api-decisions.test.ts` (expect FAIL).
+- [ ] **Step 3:** Implement types in `ui/src/types.ts` and `postToolCallDecisions` in `ui/src/api.ts`.
+- [ ] **Step 4:** Re-run test (expect PASS) and commit.
+
+---
+
+###### Task 2: Track and decide pending tool calls in state and chat service
+
+**Files:**
+- Modify: `ui/src/types.ts` (`AppState.pendingToolCallsByChatId`)
+- Modify: `ui/src/state.ts`
+- Modify: `ui/src/chat-service.ts`
+- Modify tests: `ui/tests/unit/state-manager.test.ts`, `ui/tests/unit/chat-service.test.ts`
+
+**Behavior:**
+- `StateManager`:
+  - Add `pendingToolCallsByChatId: Record<string, readonly PendingToolCall[]>` to `AppState` (cleared in `resetChatState()`, migrated in `ensureChatSelection()` if present on `DRAFT_CHAT_KEY`).
+  - Add `getPendingToolCalls(chatKey?: string): readonly PendingToolCall[]`, `setPendingToolCalls(chatId: string, calls: readonly PendingToolCall[] | null): void`, and `clearPendingToolCalls(chatId: string): void`.
+- `ChatService.sendMessage`:
+  - On `done`: compute `const finalAnswer = answer ?? aggregatedAnswer;`.
+  - If `event.pendingToolCalls?.length`:
+    - If `finalAnswer.trim().length > 0`, call `resolveAssistantPlaceholder(currentHistoryKey, finalAnswer)`; otherwise call `clearAssistantPlaceholder(currentHistoryKey)`.
+    - Store `stateManager.setPendingToolCalls(resolvedChatId, event.pendingToolCalls)`.
+    - Still invoke `onComplete?.(resolvedChatId, finalAnswer)` before returning so `App` stops animations and refreshes the chat list.
+- `ChatService.decideToolCalls(allow: boolean, message?: string)`:
+  - Guard against concurrent calls with `state.isSending`; capture `userId = state.selectedUserId` and `chatId = state.selectedChatId` before `await`.
+  - Build `decisions` for every call in `getPendingToolCalls(chatId)` where `requiresConfirmation === true`.
+  - Call `postToolCallDecisions(userId, { chatId, decisions })`.
+  - If `response.pendingToolCalls?.length`, store the new pending list; if `response.answer?.trim()`, append that assistant message (`addMessageToHistory('assistant', response.answer, chatId)`); if no new pending list, `clearPendingToolCalls(chatId)`.
+  - On `ApiError` with `status === 404`, call `clearPendingToolCalls(chatId)` and append a system note that the pending confirmation expired. On other errors, keep the pending list so the user can retry.
+
+- [ ] **Step 1:** Add failing tests in `state-manager.test.ts` and `chat-service.test.ts` (blank vs non-blank streamed preamble before `pendingToolCalls`, `onComplete` called, chained `pendingToolCalls`, HTTP 404 cleanup, `resetChatState` cleanup).
+- [ ] **Step 2:** Run `cd ui; npx vitest run tests/unit/state-manager.test.ts tests/unit/chat-service.test.ts` (expect FAIL).
+- [ ] **Step 3:** Implement state and `ChatService` logic (keep coverage >= 95% on both files).
+- [ ] **Step 4:** Re-run tests (expect PASS) and commit.
+
+---
+
+###### Task 3: Render confirmation card inside chat history
+
+**Files:**
+- Modify: `ui/src/types.ts` (`RenderOptions`)
+- Modify: `ui/src/ui-components.ts`
+- Modify: `ui/src/app.ts`
+- Modify: `ui/src/styles.css`
+- Modify tests: `ui/tests/integration/user-workflows.test.ts` (and unit tests for `ui-components` if present)
+
+**Behavior:**
+- Extend `RenderOptions` with `readonly pendingToolCalls?: readonly PendingToolCall[]` and `readonly onDecision?: (allow: boolean) => void`, plus `readonly isBusy?: boolean`.
+- In `UIComponents.renderChatHistory(messages, options)`:
+  - Show the empty-state placeholder only when `messages.length === 0 && !options.pendingToolCalls?.length`.
+  - When `options.pendingToolCalls?.length`, append a confirmation card after the message bubbles showing each tool `name` and pretty-printed `arguments` JSON.
+  - Show **Allow** and **Deny** buttons (disabled when `options.isBusy`) if any item has `requiresConfirmation === true` and wire them to `options.onDecision?.(true)` / `options.onDecision?.(false)`.
+- In `App`:
+  - Add a small helper `renderActiveChat(placeholder?: string)` that passes `stateManager.getHistory(key)`, `stateManager.getPendingToolCalls(key)`, `isBusy: state.isSending`, and `onDecision` (which calls `await chatService.decideToolCalls(allow)`, `renderActiveChat()`, `await chatService.refreshActiveChatMetadata()`, and `updateComposerState()`).
+  - Disable the message composer while the active chat has awaiting tool calls (`stateManager.getPendingToolCalls().some(c => c.requiresConfirmation)`).
+  - Do not add new required DOM selectors in this task.
+
+- [ ] **Step 1:** Add failing workflow test in `ui/tests/integration/user-workflows.test.ts` for stream ending with `pendingToolCalls` → card rendered → Allow/Deny calls `/ask/decisions` → assistant reply rendered.
+- [ ] **Step 2:** Run `cd ui; npx vitest run tests/integration/user-workflows.test.ts` (expect FAIL).
+- [ ] **Step 3:** Implement card rendering in `ui-components.ts`, styles in `styles.css`, and helper wiring in `app.ts`.
+- [ ] **Step 4:** Run `cd ui; npm run type-check; npm run test:ci` (expect PASS) and commit.
+
+---
+
+###### Task 4: MCP REST configuration and client (`mcp-api.ts`)
+
+**Files:**
+- Modify: `ui/src/constants.ts` (`DEFAULT_MCP_BASE_URL = 'http://localhost:8082'`)
+- Modify: `ui/src/types.ts` (`UIConfig.mcpBaseUrl?: string` and MCP DTO types)
+- Modify: `ui/src/server.ts`
+- Modify: `example.env` and `docker-compose.yaml`
+- Optional 1-line backend validation fix: `mcp-server/.../ProposalController.java` (`@NotBlank @Size(min = 4, max = 4)` on `@RequestParam("faId")`)
+- Create: `ui/src/mcp-api.ts`
+- Create test: `ui/tests/unit/mcp-api.test.ts`
+
+**Rules & Interfaces:**
+- In `ui/src/server.ts`, resolve `mcpBaseUrl: process.env.MCP_REST_URL || envVars.MCP_REST_URL || 'http://localhost:8082'` inline inside `createServerConfig`. **Never** read `MCP_SERVER_URL` (which points to `http://mcp-server:8082/mcp` in Docker) and **never** import `ui/src/*.ts` browser modules into `server.ts` (`tsconfig.server.json` compiles CommonJS into `dist/` and would overwrite ES module browser files).
+- In `docker-compose.yaml`, add `MCP_REST_URL=http://localhost:8082` and `mcp-server` under `depends_on` on `web-ui`. Document `MCP_REST_URL=http://localhost:8082` in `example.env`.
+- In `ui/src/mcp-api.ts`, resolve the base URL per call via `normalizeBaseUrl(getUIConfig().mcpBaseUrl?.trim() || DEFAULT_MCP_BASE_URL)`. No `window.location` inference helper is needed because `mcp-server` has no servlet context path.
+- Export:
+  - `fetchClients(faId: string)` → trims `faId`, rejects immediately if `trimmed.length !== 4`, calls `GET /api/clients?faId=...` with `URLSearchParams`
+  - `fetchAccounts(client)` → `POST /api/accounts`
+  - `fetchRisks(client)` → `POST /api/risks`
+  - `fetchModels(risk)` → `POST /api/models`
+  - `createProposal(payload)` → `POST /api/proposals` (`amount: { currency: string; value: number }`)
+  - Read non-2xx error bodies safely via `response.text()` (parsing JSON `message` if valid, falling back to plain text / status text because `GlobalExceptionHandler` returns plain-text 404s).
+
+- [ ] **Step 1:** Write failing unit tests in `ui/tests/unit/mcp-api.test.ts` covering all 5 endpoints, `faId` validation (`"   "`, length 3, length 5), blank `mcpBaseUrl` fallback, and plain-text 404 error handling.
+- [ ] **Step 2:** Run `cd ui; npx vitest run tests/unit/mcp-api.test.ts` (expect FAIL).
+- [ ] **Step 3:** Update config files and implement `ui/src/mcp-api.ts`.
+- [ ] **Step 4:** Run `cd ui; npm run build:all; npx vitest run tests/unit/mcp-api.test.ts` (expect PASS) and commit.
+
+---
+
+###### Task 5: Proposal builder state and UI panel
+
+**Files:**
+- Create: `ui/src/proposal-builder.ts`
+- Modify: `ui/src/ui-components.ts`, `ui/src/app.ts`, `ui/src/dom.ts`, `ui/src/constants.ts`, `ui/src/types.ts`, `ui/src/styles.css`
+- Modify both HTML shells (keep in sync): `ui/index.html` (local `npm start`) and `ui/src/index.html` (copied to `dist/` for Docker)
+- Modify test helpers: `ui/tests/utils/test-helpers.ts`
+- Create test: `ui/tests/unit/proposal-builder.test.ts` and extend `ui/tests/integration/user-workflows.test.ts`
+
+**Selection & state rules:**
+- `ProposalBuilder` manages `faId`, options + selected `client`, `accounts` (auto-check `status === 'OPEN'`, disable `status === 'CLOSED'`, require >= 1 checked), `risk`, `model` (all model securities included), `amountCurrency` (default `'USD'`), `amountValue` (positive `number`), `isLoading`, `error`, and `createdProposal`.
+- Changing `faId` clears client/accounts/risk/model; changing `client` clears accounts/risk/model and loads accounts + risks; changing `risk` clears model and loads models. Use a simple monotonic counter (`++this.requestSeq`) to ignore stale responses from earlier selections.
+- `submit()` posts `CreateProposalPayload` via `createProposal` and stores the returned `ProposalPayload` (showing proposal ID + status in the panel). It does not touch `pendingToolCallsByChatId`.
+
+- [ ] **Step 1:** Write failing unit tests in `ui/tests/unit/proposal-builder.test.ts` (cascade resets, stale load ignored, `CLOSED` accounts excluded and disabled, payload assembly, validation errors) and integration test verifying builder submit + chat confirmation card coexistence.
+- [ ] **Step 2:** Run `cd ui; npx vitest run tests/unit/proposal-builder.test.ts` (expect FAIL).
+- [ ] **Step 3:** Implement `proposal-builder.ts`, panel rendering, HTML shells, and `test-helpers.ts`.
+- [ ] **Step 4:** Run `cd ui; npm run type-check; npm run build:all; npm run test:ci` (expect PASS) and commit.
+
+---
+
+###### Task 6: Documentation sync and smoke check
+
+**Files:**
+- Modify: `AGENTS.md`
+- Modify: `README.md`
+- Modify: `docs/roadmap.md` (set P00 status to `DONE` once shipped)
+
+- [ ] **Step 1:** Update `AGENTS.md` and `README.md` (`Proposal Creation UX`) to describe the shipped confirmation card and proposal builder in present tense.
+- [ ] **Step 2:** Run `cd mcp-server; mvn clean test`, `cd assistant; mvn clean test`, and `cd ui; npm run type-check; npm run build:all; npm run test:ci`.
+- [ ] **Step 3:** Commit documentation updates.

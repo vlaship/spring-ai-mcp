@@ -10,6 +10,7 @@ This repository hosts two Spring Boot applications and one TypeScript web UI for
 | `mcp-server/` | Spring Boot MCP server (`proposal-mcp-service`) exposing financial proposal tools, prompts, and `/api/*` REST endpoints. |
 | `ui/` | TypeScript web interface (`finance-proposal-ui`) for chat interactions and advisor switching. |
 | `http/` | Sample HTTP requests (`ask.http`) for manual endpoint testing. |
+| `docs/roadmap.md` | The only roadmap document: agentic AI feature backlog (Part 1) and spec + plan of each package in work (Part 2). |
 | `.agents/` | Antigravity workspace skills and the `finance-proposal-mcp` plugin. |
 | `docker-compose.yaml`, `.env`, `example.env` | Local infrastructure and environment configuration for PostgreSQL (pgvector), Ollama, and services. |
 | `AZURE_OPENAI_SETUP.md` | Configuration guide for the `azure` Spring profile. |
@@ -57,8 +58,8 @@ This repository hosts two Spring Boot applications and one TypeScript web UI for
 ## Proposal MCP Service (`mcp-server/`)
 
 - **Artifact & Port**: `proposal-mcp-service` on port `8082` (`SERVER_PORT` override supported).
-- **Transport**: MCP **Streamable HTTP** (`spring.ai.mcp.server.protocol=STREAMABLE`, default endpoint `/mcp`, `tool-change-notification=true`) via `spring-ai-starter-mcp-server-webmvc`. `assistant/src/main/resources/application.yml` connects via `spring.ai.mcp.client.streamable-http.connections.proposal-mcp.url`.
-- **MCP Tools (`McpTools`)**: `getClientsByFaId(faId)`, `getAccountsByClient(client)`, `getRisksByClient(client)`, `getModelsByRisk(risk)`, `createProposal(request)` using `org.springframework.ai.mcp.annotation.@McpTool` and `@McpToolParam`.
+- **Transport**: MCP **Streamable HTTP** (`spring.ai.mcp.server.protocol=STREAMABLE`, default endpoint `/mcp`, `tool-change-notification=true`, `spring.threads.virtual.enabled=true`) via `spring-ai-starter-mcp-server-webmvc`. `assistant/src/main/resources/application.yml` connects via `spring.ai.mcp.client.streamable-http.connections.proposal-mcp.url` with `spring.ai.mcp.client.request-timeout` (`MCP_CLIENT_REQUEST_TIMEOUT`, default `30s`).
+- **MCP Tools (`McpTools`)**: `getClientsByFaId(faId)`, `getAccountsByClient(client)`, `getRisksByClient(client)`, `getModelsByRisk(risk)`, `createProposal(request)` using `org.springframework.ai.mcp.annotation.@McpTool` and `@McpToolParam`. Each tool returns `McpToolResult<T>` (`success`, `data`, or `McpToolError(code, message, hint)`) for structured error handling.
 - **MCP Prompts (`McpPrompts`)**: `get-client-accounts`, `create-investment-proposal`, `analyze-client-risk`, `list-all-clients` using `@McpPrompt` and `@McpArg`.
 - **REST API & Swagger**: `ProposalController` exposes `/api/*` endpoints; Swagger UI is at `/swagger-ui.html`.
 
@@ -68,6 +69,27 @@ This repository hosts two Spring Boot applications and one TypeScript web UI for
 - **Architecture**: Framework-free TypeScript client (`src/app.ts`, `src/chat-service.ts`, `src/state.ts`, `src/dom.ts`, `src/ui-components.ts`) served by `src/server.ts`.
 - **Configuration**: `src/server.ts` injects `window.UI_CONFIG.assistantBaseUrl` from `ASSISTANT_URL` (defaults to `http://localhost:8081/proposal-assistant-service`).
 - **Testing**: Vitest suites (`tests/unit`, `tests/integration`, `tests/properties`) enforce 90% global coverage and 95% coverage on `src/state.ts` and `src/chat-service.ts`.
+
+## Proposal Creation UX
+
+### Current state
+
+- Advisors create proposals only through chat. The system prompt drives a five-step dialogue: client → accounts → risk → models → `createProposal`.
+- Assistant pauses `createProposal` for human confirmation (`pendingToolCalls` on `/ask` and `/ask/stream`; resume via `POST /ask/decisions`).
+- UI streams chat text only. It does **not** yet parse `pendingToolCalls`, show Allow/Deny, or call `/ask/decisions`.
+- MCP already exposes the same workflow as structured REST (`/api/clients`, `/api/accounts`, `/api/risks`, `/api/models`, `/api/proposals`) and as MCP tools.
+
+### Planned direction (hybrid form + chat)
+
+Chat-only creation is hard to review and correct. Preferred UX keeps chat for questions and recommendations, and moves the create path onto structured controls:
+
+1. **Tool-call confirmation card** – when the stream ends with `pendingToolCalls`, render the proposed `createProposal` arguments and Allow/Deny actions that call `POST /ask/decisions`.
+2. **Proposal builder panel** – side panel (or dedicated step flow) with selects for client, accounts, risk, model/securities, and amount, fed by MCP `/api/*`. Submit creates the proposal via MCP REST `POST /api/proposals`.
+3. **Chat stays optional assist** – advisors can still ask “which risk fits?”; the form remains the source of truth for field values and final submit.
+
+Do not replace MCP tools or the confirmation policy; extend the UI to use the APIs that already exist.
+
+Spec, plan, and the full feature backlog: [docs/roadmap.md](./docs/roadmap.md) (P00 in Part 2).
 
 ## Coding Conventions
 

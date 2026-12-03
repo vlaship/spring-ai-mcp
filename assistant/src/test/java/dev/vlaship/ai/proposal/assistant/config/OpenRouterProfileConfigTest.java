@@ -96,6 +96,7 @@ class OpenRouterProfileConfigTest {
                     assertThat(env.getProperty("spring.ai.vectorstore.pgvector.dimensions")).isEqualTo("1536");
                     assertThat(env.getProperty("spring.ai.vectorstore.pgvector.table-name"))
                             .isEqualTo("vector_store_large");
+                    assertThat(env.getProperty("spring.ai.mcp.client.request-timeout")).isEqualTo("30s");
                 });
     }
 
