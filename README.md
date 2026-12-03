@@ -17,10 +17,11 @@ Demo workspace showcasing AI-assisted workflows for **Finance Proposal Assistant
 
 | Folder | Description |
 | --- | --- |
-| `assistant/` | Spring Boot assistant service (`proposal-assistant-service`) with chat and embedding APIs (`/ask`, `/ask/stream`, `/users`, `/chats`, `/embeddings`) |
+| `assistant/` | Spring Boot assistant service (`proposal-assistant-service`) with chat and embedding APIs (`/ask`, `/ask/stream`, `/ask/decisions`, `/users`, `/chats`, `/embeddings`) |
 | `mcp-server/` | Spring Boot MCP server (`proposal-mcp-service`) hosting proposal tools, prompts, and `/api/*` endpoints |
 | `ui/` | TypeScript web interface (`finance-proposal-ui`) with Vitest coverage gates |
 | `http/` | HTTP request samples (`ask.http`) for manual testing |
+| `docs/roadmap.md` | Roadmap: agentic AI feature backlog and package specs/plans |
 | `docker-compose.yaml`, `.env`, `example.env` | Infrastructure and environment configuration |
 | `AZURE_OPENAI_SETUP.md` | Guide for configuring Azure OpenAI (`azure` profile) |
 | `OPENROUTER_SETUP.md` | Guide for configuring OpenRouter (`openrouter` profile) |
@@ -30,9 +31,21 @@ Demo workspace showcasing AI-assisted workflows for **Finance Proposal Assistant
 * **Financial Proposal Workflow** - Retrieve clients by 4-character FA ID, inspect accounts, evaluate risk profiles, browse investment models, and create proposals
 * **RAG Integration** - pgvector-backed retrieval (`vector_store_small` / `vector_store_large`) for financial guidelines and strategy documents
 * **Chat Memory** - JDBC-persisted conversation history (`MessageChatMemoryAdvisor`) with automatic title generation
-* **MCP Tools & Prompts** - Spring AI 2.1 `@McpTool` and `@McpPrompt` over Streamable HTTP (`/mcp`)
+* **MCP Tools & Prompts** - Spring AI 2.1 `@McpTool` and `@McpPrompt` over Streamable HTTP (`/mcp`) with structured `McpToolResult`/`McpToolError` responses, virtual threads, and configurable `MCP_CLIENT_REQUEST_TIMEOUT` (default `30s`)
 * **Multi-Model Support** - Ollama, OpenAI, Azure OpenAI ([AZURE_OPENAI_SETUP.md](./AZURE_OPENAI_SETUP.md)), OpenRouter ([OPENROUTER_SETUP.md](./OPENROUTER_SETUP.md)), and LM Studio profiles
 * **TypeScript UI** - Modern web interface with dark/light/auto theme support
+
+## Proposal Creation UX
+
+**Today:** creation runs only through chat (client → accounts → risk → models → `createProposal`). The assistant can pause `createProposal` for confirmation (`pendingToolCalls` + `POST /ask/decisions`), but the UI does not show Allow/Deny yet and streams text only. The same steps already exist as MCP tools and as MCP REST (`/api/*`).
+
+**Planned (hybrid form + chat):**
+
+1. Confirmation card for pending `createProposal` tool calls (Allow/Deny → `/ask/decisions`).
+2. Structured proposal builder (client, accounts, risk, securities, amount) fed by `/api/*`, with chat as optional assist.
+3. Form values are the source of truth for create; chat stays for Q&A and recommendations.
+
+Details for agents: [AGENTS.md – Proposal Creation UX](./AGENTS.md#proposal-creation-ux). Spec, plan, and feature backlog: [docs/roadmap.md](./docs/roadmap.md).
 
 ## Quick Start
 
@@ -90,15 +103,16 @@ cd ui; npm ci; npm start
 | `GET /users` | List demo financial advisors |
 | `GET /chats` | List chats for current user |
 | `GET /chats/{chatId}` | Get chat message history |
-| `GET /ask?question=...&chatId=...` | Send question to assistant |
-| `GET /ask/stream?question=...&chatId=...` | Stream assistant response as NDJSON |
+| `GET /ask?question=...&chatId=...` | Send question to assistant; may return `pendingToolCalls` for `createProposal` |
+| `GET /ask/stream?question=...&chatId=...` | Stream assistant response as NDJSON; final event may include `pendingToolCalls` |
+| `POST /ask/decisions` | Allow or deny paused tool calls (`ToolCallDecisionsRequest`) |
 | `POST /embeddings` | Asynchronously ingest documents into `VectorStore` |
 
 ### MCP Server (`http://localhost:8082`)
 
 * **MCP Streamable HTTP**: `http://localhost:8082/mcp`
 * **Swagger UI**: `http://localhost:8082/swagger-ui.html`
-* **MCP Tools**: `getClientsByFaId`, `getAccountsByClient`, `getRisksByClient`, `getModelsByRisk`, `createProposal`
+* **MCP Tools**: `getClientsByFaId`, `getAccountsByClient`, `getRisksByClient`, `getModelsByRisk`, `createProposal` (returning `McpToolResult<T>` with `McpToolError(code, message, hint)` on validation/execution errors)
 * **MCP Prompts**: `get-client-accounts`, `create-investment-proposal`, `analyze-client-risk`, `list-all-clients`
 * **REST Endpoints**: `GET /api/clients?faId=...`, `POST /api/accounts`, `POST /api/risks`, `POST /api/models`, `POST /api/proposals`
 

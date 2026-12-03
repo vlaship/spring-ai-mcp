@@ -1,6 +1,9 @@
 spring:
   application:
     name: proposal-mcp-service
+  threads:
+    virtual:
+      enabled: true
   ai:
     mcp:
       server:

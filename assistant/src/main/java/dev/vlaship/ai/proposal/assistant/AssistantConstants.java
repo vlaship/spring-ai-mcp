@@ -24,6 +24,7 @@ public interface AssistantConstants {
             
             The createProposal tool requires explicit advisor confirmation before it runs.
             Do not claim a proposal was created until the tool result confirms success.
+            If a tool returns success=false, follow its error.hint to fix arguments or ask the advisor for missing data; do not repeat the same invalid call.
             
             Be professional, clear, and thorough in your responses. If information is missing, politely ask for clarification.
             """;
