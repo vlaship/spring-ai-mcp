@@ -1,4 +1,4 @@
-import type { User, Chat, ChatHistoryResponse, StreamEvent } from './types.js';
+import type { AskResponse, ToolCallDecisionInput, User, Chat, ChatHistoryResponse, StreamEvent } from './types.js';
 import { normalizeBaseUrl, getUIConfig, inferAssistantBaseUrl } from './utils.js';
 
 const API_BASE_URL = normalizeBaseUrl(
@@ -72,6 +72,20 @@ export interface StreamAssistantOptions {
   readonly question: string;
   readonly userId: string;
   readonly chatId?: string;
+}
+
+export async function postToolCallDecisions(
+  userId: string,
+  body: { readonly chatId: string; readonly decisions: readonly ToolCallDecisionInput[] }
+): Promise<AskResponse> {
+  return fetchJson<AskResponse>('/ask/decisions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-User-Id': userId,
+    },
+    body: JSON.stringify(body),
+  });
 }
 
 export async function* streamAssistantResponse(

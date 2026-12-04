@@ -1,4 +1,5 @@
 export const DEFAULT_ASSISTANT_BASE_URL = 'http://localhost:8081/proposal-assistant-service';
+export const DEFAULT_MCP_BASE_URL = 'http://localhost:8082';
 
 export const DRAFT_CHAT_KEY = '__draft';
 export const MAX_HISTORY_MESSAGES = 40;
@@ -18,7 +19,8 @@ export const DOM_SELECTORS = {
   messageInput: '#messageInput',
   sendButton: '#sendMessage',
   themeToggleButton: '#themeToggle',
-  themeToggleText: '#themeToggleText'
+  themeToggleText: '#themeToggleText',
+  proposalBuilder: '#proposalBuilder'
 } as const;
 
 export const CSS_CLASSES = {
@@ -32,5 +34,11 @@ export const CSS_CLASSES = {
   chatBubbleInlineStatusText: 'chat-bubble__inline-status-text',
   emptyState: 'empty-state',
   emptyStateLight: 'empty-state--light',
-  themeDark: 'theme-dark'
+  themeDark: 'theme-dark',
+  toolConfirmation: 'tool-confirmation',
+  toolConfirmationName: 'tool-confirmation__name',
+  toolConfirmationArguments: 'tool-confirmation__arguments',
+  toolConfirmationActions: 'tool-confirmation__actions',
+  toolConfirmationAllow: 'tool-confirmation__allow',
+  toolConfirmationDeny: 'tool-confirmation__deny'
 } as const;

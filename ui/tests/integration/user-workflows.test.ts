@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { server } from '../setup.js';
 import { mockUtils } from '../mocks/api-mocks.js';
@@ -9,7 +9,9 @@ import type { DOMElements, StreamEvent } from '../../src/types.js';
 import { stateManager } from '../../src/state.js';
 import { chatService } from '../../src/chat-service.js';
 import { createUIComponents } from '../../src/ui-components.js';
+import { ProposalBuilder } from '../../src/proposal-builder.js';
 import { DRAFT_CHAT_KEY } from '../../src/constants.js';
+import type { PendingToolCall } from '../../src/types.js';
 
 /**
  * Integration tests for user workflows
@@ -518,6 +520,142 @@ describe('User Workflows Integration Tests', () => {
       expect(finalState.users).toEqual(initialState.users);
       expect(finalState.selectedUserId).toBe(initialState.selectedUserId);
       expect(finalState.chats).toEqual(initialState.chats);
+    });
+  });
+
+  describe('Proposal confirmation and builder', () => {
+    const pending: PendingToolCall = {
+      key: 'call-1',
+      name: 'createProposal',
+      arguments: '{"amount":50000}',
+      requiresConfirmation: true,
+    };
+
+    function ndjson(events: StreamEvent[]): ReadableStream<Uint8Array> {
+      return new ReadableStream({
+        start(controller) {
+          const encoder = new TextEncoder();
+          for (const event of events) {
+            controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+          }
+          controller.close();
+        },
+      });
+    }
+
+    it('renders a confirmation card and posts the decision', async () => {
+      stateManager.setSelectedUserId('user-1');
+      stateManager.setSelectedChatId('chat-1');
+      const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes('/ask/stream')) {
+          return new Response(ndjson([
+            { chatId: 'chat-1', delta: 'Review this proposal.', done: false },
+            { chatId: 'chat-1', done: true, pendingToolCalls: [pending] },
+          ]), {
+            status: 200,
+            headers: { 'Content-Type': 'application/x-ndjson' },
+          });
+        }
+        if (url.includes('/ask/decisions')) {
+          const headers = new Headers(init?.headers);
+          expect(headers.get('X-User-Id')).toBe('user-1');
+          expect(headers.get('Content-Type')).toContain('application/json');
+          const body = JSON.parse(String(init?.body)) as { decisions: { allow: boolean }[] };
+          expect(body.decisions).toEqual([{ key: 'call-1', allow: true }]);
+          return new Response(JSON.stringify({
+            chatId: 'chat-1',
+            answer: 'Proposal created.',
+            pendingToolCalls: null,
+          }), { status: 200 });
+        }
+        return new Response('not found', { status: 404 });
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      try {
+      await chatService.sendMessage('Create a proposal');
+      let decision: Promise<void> = Promise.resolve();
+      uiComponents.renderChatHistory(stateManager.getHistory('chat-1'), {
+        pendingToolCalls: stateManager.getPendingToolCalls('chat-1'),
+        onDecision: (allow) => {
+          decision = chatService.decideToolCalls(allow);
+        },
+      });
+
+      expect(elements.chatHistory.textContent).toContain('Review this proposal.');
+      expect(elements.chatHistory.querySelector('.tool-confirmation__name')?.textContent).toBe('createProposal');
+      elements.chatHistory.querySelector<HTMLButtonElement>('.tool-confirmation__allow')!.click();
+      await decision;
+
+      uiComponents.renderChatHistory(stateManager.getHistory('chat-1'), {
+        pendingToolCalls: stateManager.getPendingToolCalls('chat-1'),
+      });
+      expect(elements.chatHistory.textContent).toContain('Proposal created.');
+      expect(elements.chatHistory.querySelector('.tool-confirmation')).toBeNull();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('keeps the confirmation card when the builder creates a proposal', async () => {
+      const view = window as unknown as { UI_CONFIG?: { mcpBaseUrl?: string } };
+      const previousConfig = view.UI_CONFIG;
+      view.UI_CONFIG = { mcpBaseUrl: 'http://localhost:8082' };
+      try {
+        stateManager.setSelectedChatId('chat-1');
+        stateManager.setPendingToolCalls('chat-1', [pending]);
+        uiComponents.renderChatHistory([], { pendingToolCalls: [pending] });
+
+        const proposal = {
+          id: 'p1',
+          status: 'CREATED',
+          client: { id: 'c1', name: 'Client One' },
+          accounts: [{ id: 'a1', status: 'OPEN' }],
+          risk: { id: 'r1', name: 'Moderate' },
+          securities: [{ id: 's1', ticker: 'BND', cusip: 'C', isin: 'I' }],
+          amount: { currency: 'USD', value: 1000 },
+        };
+        vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+          const url = String(input);
+          if (url.includes('/api/clients')) {
+            return new Response(JSON.stringify([proposal.client]), { status: 200 });
+          }
+          if (url.includes('/api/accounts')) {
+            return new Response(JSON.stringify(proposal.accounts), { status: 200 });
+          }
+          if (url.includes('/api/risks')) {
+            return new Response(JSON.stringify([proposal.risk]), { status: 200 });
+          }
+          if (url.includes('/api/models')) {
+            return new Response(JSON.stringify([{ id: 'm1', securities: proposal.securities }]), { status: 200 });
+          }
+          if (url.includes('/api/proposals')) {
+            return new Response(JSON.stringify(proposal), { status: 200 });
+          }
+          return new Response('not found', { status: 404 });
+        }));
+
+        const builderRoot = elements.proposalBuilder ?? document.createElement('div');
+        const builder = new ProposalBuilder(builderRoot);
+        await builder.setFaId('FA01');
+        await builder.selectClient('c1');
+        await builder.selectRisk('r1');
+        builder.selectModel('m1');
+        builder.setAmountText('1000');
+        await builder.submit();
+
+        expect(builder.getState().createdProposal?.id).toBe('p1');
+        expect(stateManager.getPendingToolCalls('chat-1')).toEqual([pending]);
+        expect(elements.chatHistory.querySelector('.tool-confirmation')).toBeTruthy();
+      } finally {
+        vi.unstubAllGlobals();
+        if (previousConfig === undefined) {
+          delete view.UI_CONFIG;
+        } else {
+          view.UI_CONFIG = previousConfig;
+        }
+      }
     });
   });
 });

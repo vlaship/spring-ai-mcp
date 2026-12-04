@@ -1,9 +1,10 @@
-import type { DOMElements } from './types.js';
+import type { DOMElements, RenderOptions } from './types.js';
 import { getDOMElements, focusElement } from './dom.js';
 import { createUIComponents } from './ui-components.js';
 import { chatService } from './chat-service.js';
 import { stateManager } from './state.js';
 import { themeManager } from './theme.js';
+import { ProposalBuilder } from './proposal-builder.js';
 import { DRAFT_CHAT_KEY } from './constants.js';
 
 class App {
@@ -21,11 +22,19 @@ class App {
 
       this.initializeTheme();
       this.attachEventListeners();
+      this.initializeProposalBuilder();
       this.resetChatPanel();
       await this.loadUsers();
     } catch (error) {
       console.error('Failed to initialize app:', error);
     }
+  }
+
+  private initializeProposalBuilder(): void {
+    if (!this.elements.proposalBuilder) {
+      return;
+    }
+    new ProposalBuilder(this.elements.proposalBuilder);
   }
 
   private initializeTheme(): void {
@@ -134,10 +143,9 @@ class App {
     this.elements.chatPanelTitle.textContent = 'Select a user to get started';
     stateManager.setChatHistory(DRAFT_CHAT_KEY, []);
     stateManager.clearAllPendingAnimations();
+    this.clearAllPendingToolCalls();
     
-    this.uiComponents.renderChatHistory([], {
-      placeholder: 'Choose a user, then start a new chat or open an existing one.',
-    });
+    this.renderActiveChat('Choose a user, then start a new chat or open an existing one.');
     
     this.elements.messageInput.value = '';
     stateManager.setIsSending(false);
@@ -147,10 +155,7 @@ class App {
 
   private prepareChatPanelForUser(): void {
     this.elements.chatPanelTitle.textContent = 'Pick a chat or start a new one';
-    const history = stateManager.getHistory(DRAFT_CHAT_KEY);
-    this.uiComponents.renderChatHistory(history, {
-      placeholder: 'Type a message to start a new chat or pick one on the left.',
-    });
+    this.renderActiveChat('Type a message to start a new chat or pick one on the left.');
     this.updateComposerState();
   }
 
@@ -159,11 +164,7 @@ class App {
     
     this.elements.chatPanelTitle.textContent = 'New conversation';
     this.elements.messageInput.value = '';
-    
-    const history = stateManager.getHistory(DRAFT_CHAT_KEY);
-    this.uiComponents.renderChatHistory(history, {
-      placeholder: 'Say hello to begin the conversation.',
-    });
+    this.renderActiveChat('Say hello to begin the conversation.');
     
     this.updateComposerState();
     focusElement(this.elements.messageInput);
@@ -176,26 +177,19 @@ class App {
     
     const cachedHistory = stateManager.getHistory(chat.chatId);
     if (cachedHistory.length) {
-      this.uiComponents.renderChatHistory(cachedHistory);
+      this.renderActiveChat();
     } else {
-      this.uiComponents.renderChatHistory([], {
-        placeholder: 'Loading chat history…',
-      });
+      this.renderActiveChat('Loading chat history…');
     }
     
     this.updateComposerState();
 
     try {
       await chatService.selectExistingChat(chat.chatId);
-      const history = stateManager.getHistory(chat.chatId);
-      this.uiComponents.renderChatHistory(history, {
-        placeholder: 'No messages yet. Start the conversation!',
-      });
+      this.renderActiveChat('No messages yet. Start the conversation!');
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
-      this.uiComponents.renderChatHistory([], {
-        placeholder: `Failed to load chat: ${message}`,
-      });
+      this.renderActiveChat(`Failed to load chat: ${message}`);
     } finally {
       focusElement(this.elements.messageInput);
     }
@@ -205,7 +199,7 @@ class App {
     const question = this.elements.messageInput.value.trim();
     const state = stateManager.getState();
 
-    if (!question || state.isSending || !chatService.canSendMessages()) {
+    if (!question || state.isSending || this.hasAwaitingToolCall() || !chatService.canSendMessages()) {
       return;
     }
 
@@ -222,7 +216,7 @@ class App {
         () => {
           // Update historyKey in case it changed during streaming
           historyKey = stateManager.getActiveHistoryKey();
-          this.uiComponents.renderChatHistory(stateManager.getHistory(historyKey));
+          this.renderActiveChat();
         },
         // onComplete
         async (chatId: string) => {
@@ -231,7 +225,7 @@ class App {
           if (animationId !== null) {
             stateManager.stopPendingAnimation(animationId.toString());
           }
-          this.uiComponents.renderChatHistory(stateManager.getHistory(historyKey));
+          this.renderActiveChat();
           await chatService.refreshActiveChatMetadata();
           
           // Update chat title if we have a new chat
@@ -248,7 +242,7 @@ class App {
       );
 
       // Show user message and placeholder immediately (they're now in state)
-      this.uiComponents.renderChatHistory(stateManager.getHistory(historyKey));
+      this.renderActiveChat();
 
       // Start animation for pending message
       const pendingState = stateManager.getState();
@@ -263,17 +257,70 @@ class App {
 
     } catch (error) {
       console.error('Failed to send message:', error);
-      // Use the current active history key in case it changed
-      historyKey = stateManager.getActiveHistoryKey();
-      this.uiComponents.renderChatHistory(stateManager.getHistory(historyKey));
     } finally {
+      this.renderActiveChat();
       this.updateComposerState();
     }
   }
 
+  private renderActiveChat(placeholder?: string): void {
+    const key = stateManager.getActiveHistoryKey();
+    const options: RenderOptions = {
+      pendingToolCalls: stateManager.getPendingToolCalls(key),
+      isBusy: stateManager.getState().isSending,
+      onDecision: (allow: boolean) => {
+        void this.handleToolDecision(allow);
+      },
+    };
+    const history = stateManager.getHistory(key);
+    if (placeholder !== undefined) {
+      this.uiComponents.renderChatHistory(history, { ...options, placeholder });
+      return;
+    }
+    this.uiComponents.renderChatHistory(history, options);
+  }
+
+  private async handleToolDecision(allow: boolean): Promise<void> {
+    try {
+      const decision = chatService.decideToolCalls(allow);
+      this.renderActiveChat();
+      await decision;
+    } catch (error) {
+      console.error('Failed to decide tool calls:', error);
+    }
+    this.renderActiveChat();
+    this.updateComposerState();
+    await chatService.refreshActiveChatMetadata();
+    this.renderChatListAndTitle();
+  }
+
+  private renderChatListAndTitle(): void {
+    const state = stateManager.getState();
+    const activeChatId = state.isComposingNewChat ? null : state.selectedChatId;
+    this.uiComponents.renderChats(state.chats, activeChatId);
+    if (!state.selectedChatId) {
+      return;
+    }
+    const activeChat = state.chats.find((chat) => chat.chatId === state.selectedChatId);
+    if (activeChat) {
+      this.elements.chatPanelTitle.textContent = activeChat.title || 'Untitled chat';
+    }
+  }
+
+  private hasAwaitingToolCall(): boolean {
+    return stateManager.getPendingToolCalls().some((call) => call.requiresConfirmation);
+  }
+
+  private clearAllPendingToolCalls(): void {
+    const pending = stateManager.getState().pendingToolCallsByChatId;
+    Object.keys(pending).forEach((chatId) => {
+      stateManager.clearPendingToolCalls(chatId);
+    });
+  }
+
   private updateComposerState(): void {
     const state = stateManager.getState();
-    const canSend = chatService.canSendMessages();
+    const canSend = chatService.canSendMessages() && !this.hasAwaitingToolCall();
     
     this.uiComponents.updateComposerState(
       this.elements.messageInput,

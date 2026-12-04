@@ -26,17 +26,32 @@ export interface ChatHistoryResponse {
   readonly timestamp: string;
 }
 
+export interface PendingToolCall {
+  readonly key: string;
+  readonly name: string;
+  readonly arguments: string | null;
+  readonly requiresConfirmation: boolean;
+}
+
 export interface StreamEvent {
   readonly chatId: string;
   readonly delta?: string;
   readonly done: boolean;
-  readonly answer?: string;
+  readonly answer?: string | null;
   readonly error?: string;
+  readonly pendingToolCalls?: readonly PendingToolCall[] | null;
 }
 
 export interface AskResponse {
   readonly chatId: string;
-  readonly answer: string;
+  readonly answer?: string | null;
+  readonly pendingToolCalls?: readonly PendingToolCall[] | null;
+}
+
+export interface ToolCallDecisionInput {
+  readonly key: string;
+  readonly allow: boolean;
+  readonly message?: string | null;
 }
 
 export interface AppState {
@@ -49,6 +64,7 @@ export interface AppState {
   readonly isComposingNewChat: boolean;
   readonly pendingAssistantByChatId: Record<string, string>;
   readonly pendingAssistantIntervals: Record<string, number>;
+  readonly pendingToolCallsByChatId: Record<string, readonly PendingToolCall[]>;
 }
 
 export enum Theme {
@@ -59,6 +75,57 @@ export enum Theme {
 
 export interface UIConfig {
   readonly assistantBaseUrl?: string;
+  readonly mcpBaseUrl?: string;
+}
+
+export interface ClientPayload {
+  readonly id: string;
+  readonly name: string;
+}
+
+export interface AccountPayload {
+  readonly id: string;
+  readonly status: string;
+}
+
+export interface RiskPayload {
+  readonly id: string;
+  readonly name: string;
+}
+
+export interface SecurityPayload {
+  readonly id: string;
+  readonly ticker: string;
+  readonly cusip: string;
+  readonly isin: string;
+}
+
+export interface ModelPayload {
+  readonly id: string;
+  readonly securities: readonly SecurityPayload[];
+}
+
+export interface AmountPayload {
+  readonly currency: string;
+  readonly value: number;
+}
+
+export interface CreateProposalPayload {
+  readonly client: ClientPayload;
+  readonly accounts: readonly AccountPayload[];
+  readonly risk: RiskPayload;
+  readonly securities: readonly SecurityPayload[];
+  readonly amount: AmountPayload;
+}
+
+export interface ProposalPayload {
+  readonly id: string;
+  readonly status: string;
+  readonly client: ClientPayload;
+  readonly accounts: readonly AccountPayload[];
+  readonly risk: RiskPayload;
+  readonly securities: readonly SecurityPayload[];
+  readonly amount: AmountPayload;
 }
 
 export interface DOMElements {
@@ -73,10 +140,14 @@ export interface DOMElements {
   readonly sendButton: HTMLButtonElement;
   readonly themeToggleButton: HTMLButtonElement | null;
   readonly themeToggleText: HTMLElement | null;
+  readonly proposalBuilder: HTMLElement | null;
 }
 
 export interface RenderOptions {
   readonly placeholder?: string;
+  readonly pendingToolCalls?: readonly PendingToolCall[];
+  readonly onDecision?: (allow: boolean) => void;
+  readonly isBusy?: boolean;
 }
 
 export interface ThemeOptions {

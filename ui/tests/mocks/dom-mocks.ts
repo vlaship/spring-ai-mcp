@@ -168,8 +168,10 @@ export const mockURL = vi.fn((url: string, base?: string) => {
   }
 });
 
-export const mockURLSearchParams = vi.fn((init?: string | URLSearchParams) => {
-  return new URLSearchParams(init);
+const NativeURLSearchParams = globalThis.URLSearchParams;
+
+export const mockURLSearchParams = vi.fn(function (init?: string | URLSearchParams | Record<string, string>) {
+  return new NativeURLSearchParams(init);
 });
 
 // Mock MediaQueryList

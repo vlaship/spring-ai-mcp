@@ -222,6 +222,7 @@ describe('StateManager Unit Tests', () => {
       expect(state.isComposingNewChat).toBe(true);
       expect(state.pendingAssistantByChatId).toEqual({});
       expect(state.pendingAssistantIntervals).toEqual({});
+      expect(state.pendingToolCallsByChatId).toEqual({});
     });
 
     it('should initialize draft history', () => {
@@ -536,6 +537,42 @@ describe('StateManager Unit Tests', () => {
       const state = stateManager.getState();
       expect(state.selectedChatId).toBe('chat123');
       expect(state.isComposingNewChat).toBe(false);
+    });
+
+    it('stores and clears pending tool calls', () => {
+      const calls = [{
+        key: 'call-1',
+        name: 'createProposal',
+        arguments: null,
+        requiresConfirmation: true,
+      }];
+      stateManager.setPendingToolCalls('chat123', calls);
+      expect(stateManager.getPendingToolCalls('chat123')).toEqual(calls);
+
+      stateManager.setPendingToolCalls('chat123', []);
+      expect(stateManager.getPendingToolCalls('chat123')).toEqual([]);
+
+      stateManager.setPendingToolCalls('chat123', calls);
+      stateManager.setPendingToolCalls('chat123', null);
+      expect(stateManager.getPendingToolCalls('chat123')).toEqual([]);
+
+      stateManager.clearPendingToolCalls('missing');
+      expect(() => stateManager.setPendingToolCalls('chat123', 'bad' as any)).toThrow('pending tool calls');
+    });
+
+    it('moves pending tool calls from the previous key', () => {
+      const calls = [{
+        key: 'call-1',
+        name: 'createProposal',
+        arguments: '{}',
+        requiresConfirmation: true,
+      }];
+      stateManager.setPendingToolCalls('previous-key', calls);
+
+      stateManager.ensureChatSelection('chat123', 'previous-key');
+
+      expect(stateManager.getPendingToolCalls('chat123')).toEqual(calls);
+      expect(stateManager.getPendingToolCalls('previous-key')).toEqual([]);
     });
 
     it('should not change state if chat already selected', () => {

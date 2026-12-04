@@ -1,4 +1,4 @@
-import type { User, Chat, Message, RenderOptions } from './types.js';
+import type { PendingToolCall, User, Chat, Message, RenderOptions } from './types.js';
 import { CSS_CLASSES, MAX_HISTORY_MESSAGES, ANIMATION_INTERVAL_MS, PENDING_DOTS_MAX } from './constants.js';
 import { formatTimestamp, formatBubbleTimestamp, formatRole } from './utils.js';
 import { scrollToBottom } from './dom.js';
@@ -114,8 +114,10 @@ export class UIComponents {
 
   renderChatHistory(messages: readonly Message[], options: RenderOptions = {}): void {
     this.chatHistory.innerHTML = '';
+    const pendingToolCalls = options.pendingToolCalls ?? [];
+    const hasPending = pendingToolCalls.length > 0;
 
-    if (!messages.length) {
+    if (!messages.length && !hasPending) {
       const placeholder = document.createElement('div');
       placeholder.className = `${CSS_CLASSES.emptyState} ${CSS_CLASSES.emptyStateLight}`;
       placeholder.textContent = options.placeholder || 'No messages yet. Start the conversation!';
@@ -131,8 +133,68 @@ export class UIComponents {
       fragment.appendChild(bubble);
     });
 
+    if (hasPending) {
+      fragment.appendChild(this.createConfirmationCard(pendingToolCalls, options));
+    }
+
     this.chatHistory.appendChild(fragment);
     scrollToBottom(this.chatHistory);
+  }
+
+  private createConfirmationCard(
+    calls: readonly PendingToolCall[],
+    options: RenderOptions
+  ): HTMLElement {
+    const card = document.createElement('section');
+    card.className = CSS_CLASSES.toolConfirmation;
+
+    const title = document.createElement('h3');
+    title.textContent = 'Confirm tool call';
+    card.appendChild(title);
+
+    calls.forEach((call) => {
+      const block = document.createElement('article');
+      const name = document.createElement('p');
+      name.className = CSS_CLASSES.toolConfirmationName;
+      name.textContent = call.name;
+
+      const args = document.createElement('pre');
+      args.className = CSS_CLASSES.toolConfirmationArguments;
+      args.textContent = formatToolArguments(call.arguments);
+
+      block.appendChild(name);
+      block.appendChild(args);
+      card.appendChild(block);
+    });
+
+    if (calls.some((call) => call.requiresConfirmation)) {
+      const actions = document.createElement('div');
+      actions.className = CSS_CLASSES.toolConfirmationActions;
+
+      const allow = document.createElement('button');
+      allow.type = 'button';
+      allow.className = `button button--primary ${CSS_CLASSES.toolConfirmationAllow}`;
+      allow.textContent = 'Allow';
+      allow.disabled = Boolean(options.isBusy);
+      allow.addEventListener('click', () => {
+        options.onDecision?.(true);
+      });
+
+      const deny = document.createElement('button');
+      deny.type = 'button';
+      deny.className = `button ${CSS_CLASSES.toolConfirmationDeny}`;
+      deny.textContent = 'Deny';
+      deny.disabled = Boolean(options.isBusy);
+      deny.addEventListener('click', () => {
+        options.onDecision?.(false);
+      });
+
+      actions.appendChild(allow);
+      actions.appendChild(deny);
+      card.appendChild(actions);
+    }
+
+    return card;
   }
 
   private createChatBubble(message: Message): HTMLElement {
@@ -200,6 +262,17 @@ export class UIComponents {
     
     messageInput.disabled = !canSend || isSending;
     sendButton.disabled = !enabled;
+  }
+}
+
+function formatToolArguments(value: string | null): string {
+  if (!value) {
+    return '{}';
+  }
+  try {
+    return JSON.stringify(JSON.parse(value), null, 2);
+  } catch {
+    return value;
   }
 }
 

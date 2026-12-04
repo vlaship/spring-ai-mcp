@@ -1,0 +1,522 @@
+import type {
+  AccountPayload,
+  ClientPayload,
+  CreateProposalPayload,
+  ModelPayload,
+  ProposalPayload,
+  RiskPayload,
+} from './types.js';
+import { createProposal, fetchAccounts, fetchClients, fetchModels, fetchRisks } from './mcp-api.js';
+
+export interface ProposalBuilderState {
+  readonly faId: string;
+  readonly clients: readonly ClientPayload[];
+  readonly client: ClientPayload | null;
+  readonly accounts: readonly AccountPayload[];
+  readonly selectedAccountIds: readonly string[];
+  readonly risks: readonly RiskPayload[];
+  readonly risk: RiskPayload | null;
+  readonly models: readonly ModelPayload[];
+  readonly model: ModelPayload | null;
+  readonly amountCurrency: string;
+  readonly amountText: string;
+  readonly isLoading: boolean;
+  readonly error: string | null;
+  readonly createdProposal: ProposalPayload | null;
+}
+
+const EMPTY_SELECTION = {
+  clients: [] as readonly ClientPayload[],
+  client: null,
+  accounts: [] as readonly AccountPayload[],
+  selectedAccountIds: [] as readonly string[],
+  risks: [] as readonly RiskPayload[],
+  risk: null,
+  models: [] as readonly ModelPayload[],
+  model: null,
+  error: null,
+  createdProposal: null,
+};
+
+export class ProposalBuilder {
+  private requestSeq = 0;
+  private formReady = false;
+  private state: ProposalBuilderState = {
+    faId: '',
+    ...EMPTY_SELECTION,
+    amountCurrency: 'USD',
+    amountText: '',
+    isLoading: false,
+  };
+
+  constructor(private readonly root: HTMLElement) {
+    this.renderShell();
+    this.sync();
+  }
+
+  getState(): ProposalBuilderState {
+    return this.state;
+  }
+
+  async setFaId(faId: string): Promise<void> {
+    const seq = ++this.requestSeq;
+    const trimmed = faId.trim();
+    this.state = {
+      ...this.state,
+      ...EMPTY_SELECTION,
+      faId,
+      isLoading: trimmed.length === 4,
+    };
+    this.sync();
+
+    if (trimmed.length !== 4) {
+      return;
+    }
+
+    try {
+      const clients = await fetchClients(trimmed);
+      if (seq !== this.requestSeq) {
+        return;
+      }
+      this.state = { ...this.state, clients, isLoading: false, error: null };
+    } catch (error) {
+      if (seq !== this.requestSeq) {
+        return;
+      }
+      this.state = { ...this.state, isLoading: false, error: errorText(error) };
+    }
+    this.sync();
+  }
+
+  async selectClient(clientId: string): Promise<void> {
+    const seq = ++this.requestSeq;
+    const client = this.state.clients.find((item) => item.id === clientId) ?? null;
+    this.state = {
+      ...this.state,
+      client,
+      accounts: [],
+      selectedAccountIds: [],
+      risks: [],
+      risk: null,
+      models: [],
+      model: null,
+      error: null,
+      createdProposal: null,
+      isLoading: client !== null,
+    };
+    this.sync();
+
+    if (!client) {
+      return;
+    }
+
+    try {
+      const [accounts, risks] = await Promise.all([
+        fetchAccounts(client),
+        fetchRisks(client),
+      ]);
+      if (seq !== this.requestSeq) {
+        return;
+      }
+      this.state = {
+        ...this.state,
+        accounts,
+        risks,
+        selectedAccountIds: accounts.filter((account) => account.status === 'OPEN').map((account) => account.id),
+        isLoading: false,
+        error: null,
+      };
+    } catch (error) {
+      if (seq !== this.requestSeq) {
+        return;
+      }
+      this.state = { ...this.state, isLoading: false, error: errorText(error) };
+    }
+    this.sync();
+  }
+
+  toggleAccount(accountId: string, checked: boolean): void {
+    const account = this.state.accounts.find((item) => item.id === accountId);
+    if (!account || !isOpenAccount(account)) {
+      return;
+    }
+
+    const selected = new Set(this.state.selectedAccountIds);
+    if (checked) {
+      selected.add(accountId);
+    } else {
+      selected.delete(accountId);
+    }
+
+    this.state = {
+      ...this.state,
+      selectedAccountIds: [...selected],
+      error: null,
+      createdProposal: null,
+    };
+    this.sync();
+  }
+
+  async selectRisk(riskId: string): Promise<void> {
+    const seq = ++this.requestSeq;
+    const risk = this.state.risks.find((item) => item.id === riskId) ?? null;
+    this.state = {
+      ...this.state,
+      risk,
+      models: [],
+      model: null,
+      error: null,
+      createdProposal: null,
+      isLoading: risk !== null,
+    };
+    this.sync();
+
+    if (!risk) {
+      return;
+    }
+
+    try {
+      const models = await fetchModels(risk);
+      if (seq !== this.requestSeq) {
+        return;
+      }
+      this.state = { ...this.state, models, isLoading: false, error: null };
+    } catch (error) {
+      if (seq !== this.requestSeq) {
+        return;
+      }
+      this.state = { ...this.state, isLoading: false, error: errorText(error) };
+    }
+    this.sync();
+  }
+
+  selectModel(modelId: string): void {
+    const model = this.state.models.find((item) => item.id === modelId) ?? null;
+    this.state = { ...this.state, model, error: null, createdProposal: null };
+    this.sync();
+  }
+
+  setAmountText(amountText: string): void {
+    this.state = { ...this.state, amountText, error: null, createdProposal: null };
+    this.sync();
+  }
+
+  setAmountCurrency(amountCurrency: string): void {
+    this.state = { ...this.state, amountCurrency, error: null, createdProposal: null };
+    this.sync();
+  }
+
+  async submit(): Promise<void> {
+    if (this.state.isLoading) {
+      return;
+    }
+
+    const error = this.validationError();
+    if (error) {
+      this.state = { ...this.state, error };
+      this.sync();
+      return;
+    }
+
+    const seq = ++this.requestSeq;
+    this.state = { ...this.state, isLoading: true, error: null };
+    this.sync();
+
+    try {
+      const createdProposal = await createProposal(this.buildPayload());
+      if (seq !== this.requestSeq) {
+        return;
+      }
+      this.state = { ...this.state, createdProposal, isLoading: false };
+    } catch (submitError) {
+      if (seq !== this.requestSeq) {
+        return;
+      }
+      this.state = { ...this.state, isLoading: false, error: errorText(submitError) };
+    }
+    this.sync();
+  }
+
+  private validationError(): string | null {
+    if (this.state.faId.trim().length !== 4) {
+      return 'Enter a 4-character FA ID.';
+    }
+    if (!this.state.client) {
+      return 'Select a client.';
+    }
+    if (this.selectedOpenAccounts().length === 0) {
+      return 'Select at least one open account.';
+    }
+    if (!this.state.risk) {
+      return 'Select a risk.';
+    }
+    if (!this.state.model || this.state.model.securities.length === 0) {
+      return 'Select a model.';
+    }
+    if (!this.state.amountCurrency.trim()) {
+      return 'Enter a currency.';
+    }
+    const amount = this.amountNumber();
+    if (amount === null || amount <= 0) {
+      return 'Enter an amount greater than zero.';
+    }
+    return null;
+  }
+
+  private amountNumber(): number | null {
+    const text = this.state.amountText.trim();
+    if (!text) {
+      return null;
+    }
+    const value = Number(text);
+    if (!Number.isFinite(value)) {
+      return null;
+    }
+    return value;
+  }
+
+  private selectedOpenAccounts(): readonly AccountPayload[] {
+    const selected = new Set(this.state.selectedAccountIds);
+    return this.state.accounts.filter((account) => selected.has(account.id) && isOpenAccount(account));
+  }
+
+  private buildPayload(): CreateProposalPayload {
+    const client = this.state.client;
+    const risk = this.state.risk;
+    const model = this.state.model;
+    const amount = this.amountNumber();
+    if (!client || !risk || !model || amount === null) {
+      throw new Error('Proposal is incomplete.');
+    }
+
+    return {
+      client: { id: client.id, name: client.name },
+      accounts: this.selectedOpenAccounts().map((account) => ({ id: account.id, status: account.status })),
+      risk: { id: risk.id, name: risk.name },
+      securities: model.securities.map((security) => ({
+        id: security.id,
+        ticker: security.ticker,
+        cusip: security.cusip,
+        isin: security.isin,
+      })),
+      amount: { currency: this.state.amountCurrency.trim(), value: amount },
+    };
+  }
+
+  private renderShell(): void {
+    this.root.innerHTML = `
+      <h2>Proposal builder</h2>
+      <p class="proposal-panel__hint">Create a proposal with this form. Chat stays open for questions.</p>
+      <form id="proposalForm" class="proposal-form" novalidate>
+        <label for="proposalFaId">FA ID</label>
+        <input id="proposalFaId" name="faId" type="text" maxlength="4" autocomplete="off" />
+
+        <label for="proposalClient">Client</label>
+        <select id="proposalClient" name="client"></select>
+
+        <fieldset class="proposal-form__accounts">
+          <legend>Accounts</legend>
+          <div id="proposalAccounts"></div>
+        </fieldset>
+
+        <label for="proposalRisk">Risk</label>
+        <select id="proposalRisk" name="risk"></select>
+
+        <label for="proposalModel">Model</label>
+        <select id="proposalModel" name="model"></select>
+
+        <label for="proposalCurrency">Currency</label>
+        <input id="proposalCurrency" name="currency" type="text" maxlength="3" />
+
+        <label for="proposalAmount">Amount</label>
+        <input id="proposalAmount" name="amount" type="number" min="0" step="0.01" />
+
+        <p id="proposalError" class="proposal-form__error" role="alert"></p>
+        <p id="proposalResult" class="proposal-form__result"></p>
+
+        <button id="proposalSubmit" class="button button--primary" type="submit">Create proposal</button>
+      </form>
+    `;
+
+    this.root.addEventListener('input', (event) => {
+      this.onFieldEvent(event);
+    });
+    this.root.addEventListener('change', (event) => {
+      this.onFieldEvent(event);
+    });
+    const form = this.root.querySelector<HTMLFormElement>('#proposalForm');
+    form?.addEventListener('submit', (event) => {
+      event.preventDefault();
+      void this.submit();
+    });
+    this.formReady = true;
+  }
+
+  private onFieldEvent(event: Event): void {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) {
+      return;
+    }
+
+    if (target.id === 'proposalFaId' && target instanceof HTMLInputElement && event.type === 'input') {
+      void this.setFaId(target.value);
+      return;
+    }
+    if (target.id === 'proposalClient' && target instanceof HTMLSelectElement && event.type === 'change') {
+      void this.selectClient(target.value);
+      return;
+    }
+    if (target.id === 'proposalRisk' && target instanceof HTMLSelectElement && event.type === 'change') {
+      void this.selectRisk(target.value);
+      return;
+    }
+    if (target.id === 'proposalModel' && target instanceof HTMLSelectElement && event.type === 'change') {
+      this.selectModel(target.value);
+      return;
+    }
+    if (target.id === 'proposalCurrency' && target instanceof HTMLInputElement && event.type === 'input') {
+      this.setAmountCurrency(target.value);
+      return;
+    }
+    if (target.id === 'proposalAmount' && target instanceof HTMLInputElement && event.type === 'input') {
+      this.setAmountText(target.value);
+      return;
+    }
+    if (target instanceof HTMLInputElement && target.name === 'proposalAccount' && event.type === 'change') {
+      this.toggleAccount(target.value, target.checked);
+    }
+  }
+
+  private sync(): void {
+    if (!this.formReady) {
+      return;
+    }
+
+    const faInput = this.requiredInput('#proposalFaId');
+    if (document.activeElement !== faInput) {
+      faInput.value = this.state.faId;
+    }
+
+    this.fillSelect('#proposalClient', this.state.clients.map((client) => ({
+      value: client.id,
+      label: client.name,
+    })), this.state.client?.id ?? '', 'Select a client');
+
+    this.fillSelect('#proposalRisk', this.state.risks.map((risk) => ({
+      value: risk.id,
+      label: risk.name,
+    })), this.state.risk?.id ?? '', 'Select a risk');
+
+    this.fillSelect('#proposalModel', this.state.models.map((model) => ({
+      value: model.id,
+      label: modelLabel(model),
+    })), this.state.model?.id ?? '', 'Select a model');
+
+    const accounts = this.requiredElement('#proposalAccounts');
+    accounts.innerHTML = '';
+    const selected = new Set(this.state.selectedAccountIds);
+    this.state.accounts.forEach((account) => {
+      const label = document.createElement('label');
+      label.className = 'proposal-form__account';
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.name = 'proposalAccount';
+      box.value = account.id;
+      box.checked = isOpenAccount(account) && selected.has(account.id);
+      box.disabled = !isOpenAccount(account) || this.state.isLoading;
+      label.appendChild(box);
+      label.append(` ${account.id} (${account.status})`);
+      accounts.appendChild(label);
+    });
+
+    const currency = this.requiredInput('#proposalCurrency');
+    if (document.activeElement !== currency) {
+      currency.value = this.state.amountCurrency;
+    }
+    const amount = this.requiredInput('#proposalAmount');
+    if (document.activeElement !== amount) {
+      amount.value = this.state.amountText;
+    }
+
+    const error = this.requiredElement('#proposalError');
+    error.textContent = this.state.error ?? '';
+    const result = this.requiredElement('#proposalResult');
+    const created = this.state.createdProposal;
+    result.textContent = created ? `Proposal ${created.id} is ${created.status}.` : '';
+
+    const submit = this.root.querySelector<HTMLButtonElement>('#proposalSubmit');
+    if (submit) {
+      submit.disabled = this.state.isLoading;
+    }
+    this.requiredSelect('#proposalClient').disabled = this.state.isLoading || this.state.clients.length === 0;
+    this.requiredSelect('#proposalRisk').disabled = this.state.isLoading || this.state.risks.length === 0;
+    this.requiredSelect('#proposalModel').disabled = this.state.isLoading || this.state.models.length === 0;
+    faInput.disabled = false;
+  }
+
+  private fillSelect(
+    selector: string,
+    options: readonly { value: string; label: string }[],
+    selected: string,
+    placeholder: string
+  ): void {
+    const select = this.requiredSelect(selector);
+    select.innerHTML = '';
+    const blank = document.createElement('option');
+    blank.value = '';
+    blank.textContent = placeholder;
+    select.appendChild(blank);
+    options.forEach((option) => {
+      const element = document.createElement('option');
+      element.value = option.value;
+      element.textContent = option.label;
+      select.appendChild(element);
+    });
+    select.value = selected;
+  }
+
+  private requiredElement(selector: string): HTMLElement {
+    const element = this.root.querySelector<HTMLElement>(selector);
+    if (!element) {
+      throw new Error(`Required element not found: ${selector}`);
+    }
+    return element;
+  }
+
+  private requiredInput(selector: string): HTMLInputElement {
+    const element = this.root.querySelector<HTMLInputElement>(selector);
+    if (!element) {
+      throw new Error(`Required element not found: ${selector}`);
+    }
+    return element;
+  }
+
+  private requiredSelect(selector: string): HTMLSelectElement {
+    const element = this.root.querySelector<HTMLSelectElement>(selector);
+    if (!element) {
+      throw new Error(`Required element not found: ${selector}`);
+    }
+    return element;
+  }
+}
+
+function isOpenAccount(account: AccountPayload): boolean {
+  return account.status === 'OPEN';
+}
+
+function modelLabel(model: ModelPayload): string {
+  const tickers = model.securities
+    .map((security) => security.ticker.trim())
+    .filter((ticker) => ticker.length > 0);
+  if (tickers.length === 0) {
+    return model.id;
+  }
+  return `${model.id} (${tickers.join(', ')})`;
+}
+
+function errorText(error: unknown): string {
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+  return 'Request failed.';
+}
