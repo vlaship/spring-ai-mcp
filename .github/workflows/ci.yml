@@ -76,7 +76,7 @@ jobs:
         fail_ci_if_error: false
 
     - name: Comment Test Results on PR
-      uses: actions/github-script@v8
+      uses: actions/github-script@v9
       if: github.event_name == 'pull_request' && always()
       continue-on-error: true
       with:
