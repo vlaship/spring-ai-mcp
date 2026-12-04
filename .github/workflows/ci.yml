@@ -29,18 +29,21 @@ jobs:
       uses: actions/cache@v5
       with:
         path: ~/.m2
-        key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
-        restore-keys: ${{ runner.os }}-m2
+        # v2 includes packaging plugins. One repository is shared by both services.
+        key: ${{ runner.os }}-m2-v2-${{ hashFiles('**/pom.xml') }}
+        restore-keys: |
+          ${{ runner.os }}-m2-v2-
+          ${{ runner.os }}-m2-
 
     - name: Test Assistant Service
       run: |
         cd assistant
-        mvn clean test
+        mvn -B dependency:go-offline clean package
 
     - name: Test MCP Server
       run: |
         cd mcp-server
-        mvn clean test
+        mvn -B dependency:go-offline clean package
 
     - name: Set up Node.js
       uses: actions/setup-node@v6
@@ -140,6 +143,23 @@ jobs:
     - name: Checkout repository
       uses: actions/checkout@v5
 
+    - name: Restore Maven repository
+      if: matrix.component != 'ui'
+      uses: actions/cache/restore@v5
+      with:
+        path: ~/.m2
+        key: ${{ runner.os }}-m2-v2-${{ hashFiles('**/pom.xml') }}
+        restore-keys: |
+          ${{ runner.os }}-m2-v2-
+          ${{ runner.os }}-m2-
+
+    - name: Prepare Maven repository path
+      if: matrix.component != 'ui'
+      id: maven-repo
+      run: |
+        mkdir -p "$HOME/.m2/repository"
+        echo "path=$HOME/.m2/repository" >> "$GITHUB_OUTPUT"
+
     - name: Set up Docker Buildx
       uses: docker/setup-buildx-action@v4
 
@@ -157,12 +177,13 @@ jobs:
         context: ./${{ matrix.component }}
         push: false
         load: true
+        build-contexts: ${{ matrix.component != 'ui' && format('maven={0}', steps.maven-repo.outputs.path) || '' }}
         tags: |
           finance-proposal-${{ matrix.component }}:latest
           finance-proposal-${{ matrix.component }}:${{ steps.tags.outputs.short_sha }}
           finance-proposal-${{ matrix.component }}:${{ steps.tags.outputs.branch_tag }}
-        cache-from: type=gha
-        cache-to: type=gha,mode=max
+        cache-from: type=gha,scope=${{ matrix.component }}
+        cache-to: type=gha,scope=${{ matrix.component }},mode=max
         
     - name: Test Docker image
       run: |

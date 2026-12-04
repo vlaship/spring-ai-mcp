@@ -29,6 +29,8 @@ services:
     build:
       context: ./mcp-server
       dockerfile: Dockerfile
+      additional_contexts:
+        maven: ${MAVEN_REPO:-./.m2-seed}
     container_name: finance-proposal-mcp-server
     restart: unless-stopped
     ports:
@@ -41,6 +43,8 @@ services:
     build:
       context: ./assistant
       dockerfile: Dockerfile
+      additional_contexts:
+        maven: ${MAVEN_REPO:-./.m2-seed}
     container_name: finance-proposal-assistant
     restart: unless-stopped
     ports:
