@@ -1,4 +1,4 @@
-FROM node:24-alpine AS build
+FROM node:25-alpine AS build
 
 WORKDIR /app
 
@@ -16,7 +16,7 @@ RUN npm test
 
 RUN npm run build:all
 
-FROM node:24-alpine
+FROM node:25-alpine
 
 WORKDIR /app
 
