@@ -26,6 +26,7 @@ export function getDOMElements(): DOMElements {
     sendButton: getRequiredElement<HTMLButtonElement>(DOM_SELECTORS.sendButton),
     themeToggleButton: getOptionalElement<HTMLButtonElement>(DOM_SELECTORS.themeToggleButton),
     themeToggleText: getOptionalElement<HTMLElement>(DOM_SELECTORS.themeToggleText),
+    proposalBuilder: getOptionalElement<HTMLElement>(DOM_SELECTORS.proposalBuilder),
   };
 }
 

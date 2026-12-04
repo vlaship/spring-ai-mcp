@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ChatService } from '../../src/chat-service.js';
 import { stateManager } from '../../src/state.js';
+import { createUIComponents } from '../../src/ui-components.js';
 import { ApiError } from '../../src/api.js';
 import { DRAFT_CHAT_KEY } from '../../src/constants.js';
 import type { User, Chat, ChatHistoryResponse, StreamEvent } from '../../src/types.js';
@@ -15,17 +16,19 @@ vi.mock('../../src/api.js', async () => {
     fetchChats: vi.fn(),
     fetchChatHistory: vi.fn(),
     streamAssistantResponse: vi.fn(),
+    postToolCallDecisions: vi.fn(),
     ApiError: actual.ApiError
   };
 });
 
 // Import mocked functions
-import { fetchUsers, fetchChats, fetchChatHistory, streamAssistantResponse } from '../../src/api.js';
+import { fetchUsers, fetchChats, fetchChatHistory, postToolCallDecisions, streamAssistantResponse } from '../../src/api.js';
 
 const mockFetchUsers = vi.mocked(fetchUsers);
 const mockFetchChats = vi.mocked(fetchChats);
 const mockFetchChatHistory = vi.mocked(fetchChatHistory);
 const mockStreamAssistantResponse = vi.mocked(streamAssistantResponse);
+const mockPostToolCallDecisions = vi.mocked(postToolCallDecisions);
 
 describe('ChatService Unit Tests', () => {
   let chatService: ChatService;
@@ -744,6 +747,239 @@ describe('ChatService Unit Tests', () => {
       expect(state.pendingAssistantByChatId['chat1']).toBeUndefined();
       
       consoleSpy.mockRestore();
+    });
+  });
+
+  describe('pending tool calls', () => {
+    const pending = [{
+      key: 'call-1',
+      name: 'createProposal',
+      arguments: '{"amount":1}',
+      requiresConfirmation: true,
+    }];
+
+    beforeEach(() => {
+      stateManager.setSelectedUserId('user1');
+      stateManager.setSelectedChatId('chat1');
+    });
+
+    it('keeps a non-blank preamble and stores pending calls', async () => {
+      const onComplete = vi.fn();
+      mockStreamAssistantResponse.mockImplementation(async function* () {
+        yield { chatId: 'chat1', delta: 'Review this proposal.', done: false };
+        yield { chatId: 'chat1', done: true, pendingToolCalls: pending };
+      });
+
+      await chatService.sendMessage('Create it', undefined, onComplete);
+
+      const history = stateManager.getHistory('chat1');
+      expect(history.some((message) => message.content === 'Review this proposal.')).toBe(true);
+      expect(stateManager.getPendingToolCalls('chat1')).toEqual(pending);
+      expect(onComplete).toHaveBeenCalledWith('chat1', 'Review this proposal.');
+    });
+
+    it('enables confirmation buttons when the stream completes', async () => {
+      const history = document.createElement('div');
+      document.body.appendChild(history);
+      const ui = createUIComponents(document.createElement('div'), document.createElement('div'), history);
+      mockStreamAssistantResponse.mockImplementation(async function* () {
+        yield { chatId: 'chat1', delta: 'Review this proposal.', done: false };
+        yield { chatId: 'chat1', done: true, pendingToolCalls: pending };
+      });
+
+      await chatService.sendMessage('Create it', undefined, () => {
+        ui.renderChatHistory(stateManager.getHistory('chat1'), {
+          pendingToolCalls: stateManager.getPendingToolCalls('chat1'),
+          isBusy: stateManager.getState().isSending,
+        });
+      });
+
+      expect(history.querySelector<HTMLButtonElement>('.tool-confirmation__allow')!.disabled).toBe(false);
+      expect(history.querySelector<HTMLButtonElement>('.tool-confirmation__deny')!.disabled).toBe(false);
+      history.remove();
+    });
+
+    it('clears a blank preamble when the stream ends with pending calls', async () => {
+      const onComplete = vi.fn();
+      mockStreamAssistantResponse.mockImplementation(async function* () {
+        yield { chatId: 'chat1', done: true, pendingToolCalls: pending };
+      });
+
+      await chatService.sendMessage('Create it', undefined, onComplete);
+
+      const history = stateManager.getHistory('chat1');
+      expect(history.some((message) => message.role === 'assistant')).toBe(false);
+      expect(stateManager.getPendingToolCalls('chat1')).toEqual(pending);
+      expect(onComplete).toHaveBeenCalledWith('chat1', '');
+    });
+
+    it('posts one decision for every call that requires confirmation', async () => {
+      stateManager.setPendingToolCalls('chat1', [
+        ...pending,
+        { key: 'skip', name: 'read', arguments: null, requiresConfirmation: false },
+      ]);
+      let sendingDuringRequest = false;
+      mockPostToolCallDecisions.mockImplementation(async () => {
+        sendingDuringRequest = stateManager.getState().isSending;
+        return { chatId: 'chat1', answer: 'Proposal created.', pendingToolCalls: null };
+      });
+
+      await chatService.decideToolCalls(true);
+
+      expect(sendingDuringRequest).toBe(true);
+      expect(mockPostToolCallDecisions).toHaveBeenCalledWith('user1', {
+        chatId: 'chat1',
+        decisions: [{ key: 'call-1', allow: true }],
+      });
+      expect(stateManager.getPendingToolCalls('chat1')).toEqual([]);
+      expect(stateManager.getHistory('chat1').some((message) => message.content === 'Proposal created.')).toBe(true);
+      expect(stateManager.getState().isSending).toBe(false);
+    });
+
+    it('stores chained pending calls and a deny message', async () => {
+      stateManager.setPendingToolCalls('chat1', pending);
+      const next = [{ ...pending[0], key: 'call-2' }];
+      mockPostToolCallDecisions.mockResolvedValue({
+        chatId: 'chat1',
+        answer: 'Need another check.',
+        pendingToolCalls: next,
+      });
+
+      await chatService.decideToolCalls(false, 'Check the amount');
+
+      expect(mockPostToolCallDecisions).toHaveBeenCalledWith('user1', {
+        chatId: 'chat1',
+        decisions: [{ key: 'call-1', allow: false, message: 'Check the amount' }],
+      });
+      expect(stateManager.getPendingToolCalls('chat1')).toEqual(next);
+    });
+
+    it('clears the card when the confirmation expired', async () => {
+      stateManager.setPendingToolCalls('chat1', pending);
+      mockPostToolCallDecisions.mockRejectedValue(new ApiError('missing', 404));
+
+      await chatService.decideToolCalls(true);
+
+      expect(stateManager.getPendingToolCalls('chat1')).toEqual([]);
+      expect(stateManager.getHistory('chat1').some((message) => message.content === 'The pending confirmation expired.')).toBe(true);
+    });
+
+    it('keeps the card when the decision request fails', async () => {
+      stateManager.setPendingToolCalls('chat1', pending);
+      mockPostToolCallDecisions.mockRejectedValue(new ApiError('down', 500));
+
+      await expect(chatService.decideToolCalls(true)).rejects.toThrow('down');
+      expect(stateManager.getPendingToolCalls('chat1')).toEqual(pending);
+      expect(stateManager.getHistory('chat1').some((message) => message.content === 'Failed to confirm the tool call: down')).toBe(true);
+      expect(stateManager.getState().isSending).toBe(false);
+    });
+
+    it('clears pending calls when the decision has a blank answer', async () => {
+      stateManager.setPendingToolCalls('chat1', pending);
+      mockPostToolCallDecisions.mockResolvedValue({ chatId: 'chat1', answer: '   ' });
+
+      await chatService.decideToolCalls(true);
+
+      expect(stateManager.getPendingToolCalls('chat1')).toEqual([]);
+      expect(stateManager.getHistory('chat1').some((message) => message.role === 'assistant')).toBe(false);
+    });
+
+    it('keeps the card when a non-API error is thrown', async () => {
+      stateManager.setPendingToolCalls('chat1', pending);
+      mockPostToolCallDecisions.mockRejectedValue(new Error('boom'));
+
+      await expect(chatService.decideToolCalls(true)).rejects.toThrow('boom');
+      expect(stateManager.getPendingToolCalls('chat1')).toEqual(pending);
+      expect(stateManager.getHistory('chat1').some((message) => message.content === 'Failed to confirm the tool call: boom')).toBe(true);
+    });
+
+    it('leaves the new advisor unchanged when a decision finishes late', async () => {
+      stateManager.setPendingToolCalls('chat1', pending);
+      stateManager.addMessageToHistory('user', 'Create it', 'chat1');
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      mockPostToolCallDecisions.mockImplementation(async () => {
+        await gate;
+        return { chatId: 'chat1', answer: 'Proposal created.', pendingToolCalls: null };
+      });
+
+      const decision = chatService.decideToolCalls(true);
+      stateManager.setSelectedUserId('user2');
+      stateManager.resetChatState();
+      release();
+      await decision;
+
+      expect(stateManager.getState().selectedUserId).toBe('user2');
+      expect(stateManager.getHistory('chat1').some((message) => message.content === 'Proposal created.')).toBe(false);
+      expect(stateManager.getPendingToolCalls('chat1')).toEqual([]);
+    });
+
+    it('skips the expiry note when the advisor changes during a 404', async () => {
+      stateManager.setPendingToolCalls('chat1', pending);
+      mockPostToolCallDecisions.mockImplementation(async () => {
+        stateManager.setSelectedUserId('user2');
+        stateManager.resetChatState();
+        throw new ApiError('missing', 404);
+      });
+
+      await chatService.decideToolCalls(true);
+
+      expect(stateManager.getHistory('chat1').some((message) => message.content === 'The pending confirmation expired.')).toBe(false);
+    });
+
+    it('does not store a late decision error for the next advisor', async () => {
+      stateManager.setPendingToolCalls('chat1', pending);
+      mockPostToolCallDecisions.mockImplementation(async () => {
+        stateManager.setSelectedUserId('user2');
+        stateManager.resetChatState();
+        throw new Error('late');
+      });
+
+      await expect(chatService.decideToolCalls(true)).rejects.toThrow('late');
+      expect(stateManager.getHistory('chat1').map((message) => message.content)).toEqual([]);
+    });
+
+    it('reports a non-Error decision failure and keeps the card', async () => {
+      stateManager.setPendingToolCalls('chat1', pending);
+      mockPostToolCallDecisions.mockRejectedValue('offline');
+
+      await expect(chatService.decideToolCalls(true)).rejects.toBe('offline');
+      expect(stateManager.getPendingToolCalls('chat1')).toEqual(pending);
+      expect(stateManager.getHistory('chat1').some((message) => message.content === 'Failed to confirm the tool call: Request failed')).toBe(true);
+    });
+
+    it('ignores a second decision while a request is in progress', async () => {
+      stateManager.setIsSending(true);
+      stateManager.setPendingToolCalls('chat1', pending);
+
+      await chatService.decideToolCalls(true);
+
+      expect(mockPostToolCallDecisions).not.toHaveBeenCalled();
+    });
+
+    it('throws when no chat is active and skips calls that do not need confirmation', async () => {
+      stateManager.setSelectedChatId(null);
+      await expect(chatService.decideToolCalls(true)).rejects.toThrow('No active chat');
+
+      stateManager.setSelectedUserId(null);
+      stateManager.setSelectedChatId('chat1');
+      await expect(chatService.decideToolCalls(true)).rejects.toThrow('No active chat');
+
+      stateManager.setSelectedUserId('user1');
+      stateManager.setPendingToolCalls('chat1', [
+        { key: 'skip', name: 'read', arguments: null, requiresConfirmation: false },
+      ]);
+      await chatService.decideToolCalls(true);
+      expect(mockPostToolCallDecisions).not.toHaveBeenCalled();
+    });
+
+    it('clears pending tool calls on reset', () => {
+      stateManager.setPendingToolCalls('chat1', pending);
+      stateManager.resetChatState();
+      expect(stateManager.getPendingToolCalls('chat1')).toEqual([]);
+      expect(stateManager.getPendingToolCalls()).toEqual([]);
     });
   });
 });

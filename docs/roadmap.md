@@ -11,7 +11,7 @@ This file holds all plans for the assistant:
 
 ## Part 1. Spring AI and MCP feature backlog
 
-**Status:** P00 is in `PLAN`. P01–P09 are an idea backlog.  
+**Status:** P00 is `DONE`. P01–P09 are an idea backlog.  
 **Scope:** Pet project to explore **Spring Boot 4.2**, **Spring AI 2.1**, and **MCP (Streamable HTTP)**.
 
 ### Pet-project principles (no overengineering)
@@ -41,7 +41,7 @@ This file holds all plans for the assistant:
 
 | Wave | ID | Package | Spring AI / MCP focus | Status | Size |
 | --- | --- | --- | --- | --- | --- |
-| 0 | P00 | Proposal creation UX (confirmation card + builder) | Human-in-the-loop `ToolCallDecisions` + MCP REST | PLAN | M |
+| 0 | P00 | Proposal creation UX (confirmation card + builder) | Human-in-the-loop `ToolCallDecisions` + MCP REST | DONE | M |
 | 1 | P01 | Structured output and AI auto-drafting | `ChatClient.entity()`, `BeanOutputConverter`, JSON Schema | IDEA | S |
 | 1 | P02 | Agent transparency and stream UX | Custom `StreamAdvisor`, NDJSON tool events, stream cancel | IDEA | S |
 | 2 | P03 | PostgreSQL persistence, validation, Text-to-SQL, and guardrails | `mcp-server` JDBC + `@McpTool` rules + `queryData` + `SafeGuardAdvisor` | IDEA | M |
@@ -244,7 +244,7 @@ Goal: combine safe external data lookup with rich structured UI blocks inside ch
 #### P00 spec
 
 **Date:** 2026-12-02  
-**Status:** Approved direction (`PLAN`)
+**Status:** DONE
 
 ##### Intent
 
@@ -323,10 +323,10 @@ Advisors create investment proposals today only through chat. That path is hard 
 
 Note: `ui/tsconfig.json` enables `exactOptionalPropertyTypes: true`; include `| null` on optional nullable fields. Set both `Content-Type: application/json` and `X-User-Id` in `postToolCallDecisions`.
 
-- [ ] **Step 1:** Write failing unit test in `ui/tests/unit/api-decisions.test.ts` verifying `POST /ask/decisions`, headers (`Content-Type`, `X-User-Id`), JSON body, and error propagation.
-- [ ] **Step 2:** Run `cd ui; npx vitest run tests/unit/api-decisions.test.ts` (expect FAIL).
-- [ ] **Step 3:** Implement types in `ui/src/types.ts` and `postToolCallDecisions` in `ui/src/api.ts`.
-- [ ] **Step 4:** Re-run test (expect PASS) and commit.
+- [x] **Step 1:** Write failing unit test in `ui/tests/unit/api-decisions.test.ts` verifying `POST /ask/decisions`, headers (`Content-Type`, `X-User-Id`), JSON body, and error propagation.
+- [x] **Step 2:** Run `cd ui; npx vitest run tests/unit/api-decisions.test.ts` (expect FAIL).
+- [x] **Step 3:** Implement types in `ui/src/types.ts` and `postToolCallDecisions` in `ui/src/api.ts`.
+- [x] **Step 4:** Re-run test (expect PASS) and commit.
 
 ---
 
@@ -355,10 +355,10 @@ Note: `ui/tsconfig.json` enables `exactOptionalPropertyTypes: true`; include `| 
   - If `response.pendingToolCalls?.length`, store the new pending list; if `response.answer?.trim()`, append that assistant message (`addMessageToHistory('assistant', response.answer, chatId)`); if no new pending list, `clearPendingToolCalls(chatId)`.
   - On `ApiError` with `status === 404`, call `clearPendingToolCalls(chatId)` and append a system note that the pending confirmation expired. On other errors, keep the pending list so the user can retry.
 
-- [ ] **Step 1:** Add failing tests in `state-manager.test.ts` and `chat-service.test.ts` (blank vs non-blank streamed preamble before `pendingToolCalls`, `onComplete` called, chained `pendingToolCalls`, HTTP 404 cleanup, `resetChatState` cleanup).
-- [ ] **Step 2:** Run `cd ui; npx vitest run tests/unit/state-manager.test.ts tests/unit/chat-service.test.ts` (expect FAIL).
-- [ ] **Step 3:** Implement state and `ChatService` logic (keep coverage >= 95% on both files).
-- [ ] **Step 4:** Re-run tests (expect PASS) and commit.
+- [x] **Step 1:** Add failing tests in `state-manager.test.ts` and `chat-service.test.ts` (blank vs non-blank streamed preamble before `pendingToolCalls`, `onComplete` called, chained `pendingToolCalls`, HTTP 404 cleanup, `resetChatState` cleanup).
+- [x] **Step 2:** Run `cd ui; npx vitest run tests/unit/state-manager.test.ts tests/unit/chat-service.test.ts` (expect FAIL).
+- [x] **Step 3:** Implement state and `ChatService` logic (keep coverage >= 95% on both files).
+- [x] **Step 4:** Re-run tests (expect PASS) and commit.
 
 ---
 
@@ -382,10 +382,10 @@ Note: `ui/tsconfig.json` enables `exactOptionalPropertyTypes: true`; include `| 
   - Disable the message composer while the active chat has awaiting tool calls (`stateManager.getPendingToolCalls().some(c => c.requiresConfirmation)`).
   - Do not add new required DOM selectors in this task.
 
-- [ ] **Step 1:** Add failing workflow test in `ui/tests/integration/user-workflows.test.ts` for stream ending with `pendingToolCalls` → card rendered → Allow/Deny calls `/ask/decisions` → assistant reply rendered.
-- [ ] **Step 2:** Run `cd ui; npx vitest run tests/integration/user-workflows.test.ts` (expect FAIL).
-- [ ] **Step 3:** Implement card rendering in `ui-components.ts`, styles in `styles.css`, and helper wiring in `app.ts`.
-- [ ] **Step 4:** Run `cd ui; npm run type-check; npm run test:ci` (expect PASS) and commit.
+- [x] **Step 1:** Add failing workflow test in `ui/tests/integration/user-workflows.test.ts` for stream ending with `pendingToolCalls` → card rendered → Allow/Deny calls `/ask/decisions` → assistant reply rendered.
+- [x] **Step 2:** Run `cd ui; npx vitest run tests/integration/user-workflows.test.ts` (expect FAIL).
+- [x] **Step 3:** Implement card rendering in `ui-components.ts`, styles in `styles.css`, and helper wiring in `app.ts`.
+- [x] **Step 4:** Run `cd ui; npm run type-check; npm run test:ci` (expect PASS) and commit.
 
 ---
 
@@ -412,10 +412,10 @@ Note: `ui/tsconfig.json` enables `exactOptionalPropertyTypes: true`; include `| 
   - `createProposal(payload)` → `POST /api/proposals` (`amount: { currency: string; value: number }`)
   - Read non-2xx error bodies safely via `response.text()` (parsing JSON `message` if valid, falling back to plain text / status text because `GlobalExceptionHandler` returns plain-text 404s).
 
-- [ ] **Step 1:** Write failing unit tests in `ui/tests/unit/mcp-api.test.ts` covering all 5 endpoints, `faId` validation (`"   "`, length 3, length 5), blank `mcpBaseUrl` fallback, and plain-text 404 error handling.
-- [ ] **Step 2:** Run `cd ui; npx vitest run tests/unit/mcp-api.test.ts` (expect FAIL).
-- [ ] **Step 3:** Update config files and implement `ui/src/mcp-api.ts`.
-- [ ] **Step 4:** Run `cd ui; npm run build:all; npx vitest run tests/unit/mcp-api.test.ts` (expect PASS) and commit.
+- [x] **Step 1:** Write failing unit tests in `ui/tests/unit/mcp-api.test.ts` covering all 5 endpoints, `faId` validation (`"   "`, length 3, length 5), blank `mcpBaseUrl` fallback, and plain-text 404 error handling.
+- [x] **Step 2:** Run `cd ui; npx vitest run tests/unit/mcp-api.test.ts` (expect FAIL).
+- [x] **Step 3:** Update config files and implement `ui/src/mcp-api.ts`.
+- [x] **Step 4:** Run `cd ui; npm run build:all; npx vitest run tests/unit/mcp-api.test.ts` (expect PASS) and commit.
 
 ---
 
@@ -433,10 +433,10 @@ Note: `ui/tsconfig.json` enables `exactOptionalPropertyTypes: true`; include `| 
 - Changing `faId` clears client/accounts/risk/model; changing `client` clears accounts/risk/model and loads accounts + risks; changing `risk` clears model and loads models. Use a simple monotonic counter (`++this.requestSeq`) to ignore stale responses from earlier selections.
 - `submit()` posts `CreateProposalPayload` via `createProposal` and stores the returned `ProposalPayload` (showing proposal ID + status in the panel). It does not touch `pendingToolCallsByChatId`.
 
-- [ ] **Step 1:** Write failing unit tests in `ui/tests/unit/proposal-builder.test.ts` (cascade resets, stale load ignored, `CLOSED` accounts excluded and disabled, payload assembly, validation errors) and integration test verifying builder submit + chat confirmation card coexistence.
-- [ ] **Step 2:** Run `cd ui; npx vitest run tests/unit/proposal-builder.test.ts` (expect FAIL).
-- [ ] **Step 3:** Implement `proposal-builder.ts`, panel rendering, HTML shells, and `test-helpers.ts`.
-- [ ] **Step 4:** Run `cd ui; npm run type-check; npm run build:all; npm run test:ci` (expect PASS) and commit.
+- [x] **Step 1:** Write failing unit tests in `ui/tests/unit/proposal-builder.test.ts` (cascade resets, stale load ignored, `CLOSED` accounts excluded and disabled, payload assembly, validation errors) and integration test verifying builder submit + chat confirmation card coexistence.
+- [x] **Step 2:** Run `cd ui; npx vitest run tests/unit/proposal-builder.test.ts` (expect FAIL).
+- [x] **Step 3:** Implement `proposal-builder.ts`, panel rendering, HTML shells, and `test-helpers.ts`.
+- [x] **Step 4:** Run `cd ui; npm run type-check; npm run build:all; npm run test:ci` (expect PASS) and commit.
 
 ---
 
@@ -447,6 +447,6 @@ Note: `ui/tsconfig.json` enables `exactOptionalPropertyTypes: true`; include `| 
 - Modify: `README.md`
 - Modify: `docs/roadmap.md` (set P00 status to `DONE` once shipped)
 
-- [ ] **Step 1:** Update `AGENTS.md` and `README.md` (`Proposal Creation UX`) to describe the shipped confirmation card and proposal builder in present tense.
-- [ ] **Step 2:** Run `cd mcp-server; mvn clean test`, `cd assistant; mvn clean test`, and `cd ui; npm run type-check; npm run build:all; npm run test:ci`.
-- [ ] **Step 3:** Commit documentation updates.
+- [x] **Step 1:** Update `AGENTS.md` and `README.md` (`Proposal Creation UX`) to describe the shipped confirmation card and proposal builder in present tense.
+- [x] **Step 2:** Run `cd mcp-server; mvn clean test`, `cd assistant; mvn clean test`, and `cd ui; npm run type-check; npm run build:all; npm run test:ci`.
+- [x] **Step 3:** Commit documentation updates.

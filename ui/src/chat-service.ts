@@ -1,5 +1,5 @@
-import type { Message } from './types.js';
-import { ApiError, fetchUsers, fetchChats, fetchChatHistory, streamAssistantResponse } from './api.js';
+import type { Message, PendingToolCall, ToolCallDecisionInput } from './types.js';
+import { ApiError, fetchUsers, fetchChats, fetchChatHistory, postToolCallDecisions, streamAssistantResponse } from './api.js';
 import { stateManager } from './state.js';
 import { normalizeRole } from './utils.js';
 import { DRAFT_CHAT_KEY } from './constants.js';
@@ -92,9 +92,20 @@ export class ChatService {
         }
 
         if (done) {
-          const finalAnswer = answer ?? aggregatedAnswer ?? '';
-          stateManager.resolveAssistantPlaceholder(currentHistoryKey, finalAnswer);
-          onComplete?.(chatId ?? state.selectedChatId ?? currentHistoryKey, finalAnswer);
+          const finalAnswer = answer ?? aggregatedAnswer;
+          const resolvedChatId = chatId ?? state.selectedChatId ?? currentHistoryKey;
+          if (event.pendingToolCalls?.length) {
+            if (finalAnswer.trim().length > 0) {
+              stateManager.resolveAssistantPlaceholder(currentHistoryKey, finalAnswer);
+            } else {
+              stateManager.clearAssistantPlaceholder(currentHistoryKey);
+            }
+            stateManager.setPendingToolCalls(resolvedChatId, event.pendingToolCalls);
+          } else {
+            stateManager.resolveAssistantPlaceholder(currentHistoryKey, finalAnswer);
+          }
+          stateManager.setIsSending(false);
+          onComplete?.(resolvedChatId, finalAnswer);
           return;
         }
       }
@@ -148,6 +159,60 @@ export class ChatService {
     }
   }
 
+  async decideToolCalls(allow: boolean, message?: string): Promise<void> {
+    const state = stateManager.getState();
+    if (state.isSending) {
+      return;
+    }
+
+    const userId = state.selectedUserId;
+    const chatId = state.selectedChatId;
+    if (!userId || !chatId) {
+      throw new Error('No active chat');
+    }
+
+    const decisions = stateManager.getPendingToolCalls(chatId)
+      .filter((call) => call.requiresConfirmation)
+      .map((call) => toToolCallDecision(call, allow, message));
+
+    if (decisions.length === 0) {
+      return;
+    }
+
+    stateManager.setIsSending(true);
+    try {
+      const response = await postToolCallDecisions(userId, { chatId, decisions });
+      if (stateManager.getState().selectedUserId !== userId) {
+        return;
+      }
+      if (response.pendingToolCalls?.length) {
+        stateManager.setPendingToolCalls(chatId, response.pendingToolCalls);
+      } else {
+        stateManager.clearPendingToolCalls(chatId);
+      }
+      const answerText = response.answer;
+      if (answerText?.trim()) {
+        stateManager.addMessageToHistory('assistant', answerText, chatId);
+      }
+    } catch (error) {
+      const sameAdvisor = stateManager.getState().selectedUserId === userId;
+      if (error instanceof ApiError && error.status === 404) {
+        if (sameAdvisor) {
+          stateManager.clearPendingToolCalls(chatId);
+          stateManager.addMessageToHistory('system', 'The pending confirmation expired.', chatId);
+        }
+        return;
+      }
+      if (sameAdvisor) {
+        const message = error instanceof Error ? error.message : 'Request failed';
+        stateManager.addMessageToHistory('system', `Failed to confirm the tool call: ${message}`, chatId);
+      }
+      throw error;
+    } finally {
+      stateManager.setIsSending(false);
+    }
+  }
+
   canSendMessages(): boolean {
     const state = stateManager.getState();
     return Boolean(state.selectedUserId && (state.selectedChatId || state.isComposingNewChat));
@@ -169,3 +234,14 @@ export class ChatService {
 }
 
 export const chatService = new ChatService();
+
+function toToolCallDecision(
+  call: PendingToolCall,
+  allow: boolean,
+  message: string | undefined
+): ToolCallDecisionInput {
+  if (message === undefined) {
+    return { key: call.key, allow };
+  }
+  return { key: call.key, allow, message };
+}

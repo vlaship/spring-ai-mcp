@@ -24,6 +24,8 @@ import lombok.RequiredArgsConstructor;
 import java.util.List;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 @Validated
 @RestController
@@ -34,7 +36,8 @@ public class ProposalController {
     private final ProposalService service;
 
     @GetMapping("/clients")
-    public ResponseEntity<List<ClientResponse>> getClientsByFaId(@Valid @RequestParam("faId") String faId) {
+    public ResponseEntity<List<ClientResponse>> getClientsByFaId(
+            @NotBlank @Size(min = 4, max = 4) @RequestParam("faId") String faId) {
         return ResponseEntity.ok(service.getClientsByFaId(new FaIdRequest(faId)));
     }
 

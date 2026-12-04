@@ -84,5 +84,7 @@ services:
       - PORT=3000
       - HOST=0.0.0.0
       - ASSISTANT_URL=http://localhost:8081/proposal-assistant-service
+      - MCP_REST_URL=http://localhost:8082
     depends_on:
       - assistant
+      - mcp-server

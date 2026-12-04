@@ -11,6 +11,7 @@ interface EnvVars {
 
 interface ServerConfig {
   readonly assistantBaseUrl: string;
+  readonly mcpBaseUrl: string;
 }
 
 const PORT = parseInt(process.env.PORT || '3000', 10);
@@ -63,9 +64,11 @@ function loadEnvFile(): EnvVars {
 
 function createServerConfig(envVars: EnvVars): ServerConfig {
   const assistantUrl = process.env.ASSISTANT_URL || envVars.ASSISTANT_URL || 'http://localhost:8081/proposal-assistant-service';
+  const mcpBaseUrl = process.env.MCP_REST_URL || envVars.MCP_REST_URL || 'http://localhost:8082';
   
   return {
-    assistantBaseUrl: assistantUrl
+    assistantBaseUrl: assistantUrl,
+    mcpBaseUrl
   };
 }
 
@@ -181,6 +184,7 @@ function startServer(): void {
     console.log(`📁 Serving files from: ${path.join(__dirname, '..')}`);
     console.log(`🔧 Built assets served from: ${path.join(__dirname, '..', 'dist')}`);
     console.log(`🔗 Assistant API URL: ${config.assistantBaseUrl}`);
+    console.log(`🔗 MCP REST URL: ${config.mcpBaseUrl}`);
     console.log('');
     console.log('Press Ctrl+C to stop the server');
   });

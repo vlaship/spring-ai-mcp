@@ -1,0 +1,68 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createUIComponents } from '../../src/ui-components.js';
+import type { Message, PendingToolCall } from '../../src/types.js';
+
+const call: PendingToolCall = {
+  key: 'call-1',
+  name: 'createProposal',
+  arguments: '{"amount":50}',
+  requiresConfirmation: true,
+};
+
+function mount(): { history: HTMLElement; ui: ReturnType<typeof createUIComponents> } {
+  const history = document.createElement('div');
+  document.body.appendChild(history);
+  return {
+    history,
+    ui: createUIComponents(document.createElement('div'), document.createElement('div'), history),
+  };
+}
+
+describe('confirmation card', () => {
+  it('renders the card after messages and sends one decision for Allow or Deny', () => {
+    const { history, ui } = mount();
+    const onDecision = vi.fn();
+    const messages: Message[] = [{
+      id: 'm1',
+      role: 'assistant',
+      content: 'Review this proposal.',
+      timestamp: null,
+      status: 'complete',
+    }];
+
+    ui.renderChatHistory(messages, { pendingToolCalls: [call], onDecision });
+
+    expect(history.querySelector('.empty-state')).toBeNull();
+    expect(history.querySelector('.chat-bubble')?.textContent).toContain('Review this proposal.');
+    expect(history.querySelector('.tool-confirmation__name')?.textContent).toBe('createProposal');
+    expect(history.querySelector('.tool-confirmation__arguments')?.textContent).toContain('"amount": 50');
+
+    history.querySelector<HTMLButtonElement>('.tool-confirmation__allow')!.click();
+    history.querySelector<HTMLButtonElement>('.tool-confirmation__deny')!.click();
+    expect(onDecision).toHaveBeenNthCalledWith(1, true);
+    expect(onDecision).toHaveBeenNthCalledWith(2, false);
+  });
+
+  it('shows the card without an empty placeholder and disables the buttons while busy', () => {
+    const { history, ui } = mount();
+    ui.renderChatHistory([], {
+      pendingToolCalls: [{ ...call, arguments: 'not-json' }],
+      isBusy: true,
+    });
+
+    expect(history.querySelector('.empty-state')).toBeNull();
+    expect(history.querySelector('.tool-confirmation__arguments')?.textContent).toBe('not-json');
+    expect(history.querySelector<HTMLButtonElement>('.tool-confirmation__allow')!.disabled).toBe(true);
+    expect(history.querySelector<HTMLButtonElement>('.tool-confirmation__deny')!.disabled).toBe(true);
+  });
+
+  it('omits the buttons when no call requires confirmation', () => {
+    const { history, ui } = mount();
+    ui.renderChatHistory([], {
+      pendingToolCalls: [{ ...call, arguments: null, requiresConfirmation: false }],
+    });
+
+    expect(history.querySelector('.tool-confirmation__arguments')?.textContent).toBe('{}');
+    expect(history.querySelector('.tool-confirmation__allow')).toBeNull();
+  });
+});

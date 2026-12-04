@@ -1,4 +1,4 @@
-import type { AppState, Message, MessageOverrides, MessageRole, User, Chat } from './types.js';
+import type { AppState, Message, MessageOverrides, MessageRole, PendingToolCall, User, Chat } from './types.js';
 import { DRAFT_CHAT_KEY } from './constants.js';
 import { generateMessageId } from './utils.js';
 
@@ -12,7 +12,8 @@ class StateManager {
     isSending: false,
     isComposingNewChat: false,
     pendingAssistantByChatId: {},
-    pendingAssistantIntervals: {}
+    pendingAssistantIntervals: {},
+    pendingToolCallsByChatId: {}
   };
 
   getState(): Readonly<AppState> {
@@ -109,7 +110,8 @@ class StateManager {
       selectedChatId: null,
       isComposingNewChat: true,
       pendingAssistantByChatId: {},
-      pendingAssistantIntervals: {}
+      pendingAssistantIntervals: {},
+      pendingToolCallsByChatId: {}
     };
     this.clearAllPendingAnimations();
     this.initializeDraftHistory();
@@ -128,6 +130,39 @@ class StateManager {
 
   getActiveHistoryKey(): string {
     return this.state.selectedChatId ?? DRAFT_CHAT_KEY;
+  }
+
+  getPendingToolCalls(chatKey: string = this.getActiveHistoryKey()): readonly PendingToolCall[] {
+    return this.state.pendingToolCallsByChatId[chatKey] ?? [];
+  }
+
+  setPendingToolCalls(chatId: string, calls: readonly PendingToolCall[] | null): void {
+    if (calls !== null && !Array.isArray(calls)) {
+      throw new Error('Invalid state update: pending tool calls must be an array or null');
+    }
+
+    if (!calls || calls.length === 0) {
+      this.clearPendingToolCalls(chatId);
+      return;
+    }
+
+    this.state = {
+      ...this.state,
+      pendingToolCallsByChatId: {
+        ...this.state.pendingToolCallsByChatId,
+        [chatId]: calls
+      }
+    };
+  }
+
+  clearPendingToolCalls(chatId: string): void {
+    if (!Object.prototype.hasOwnProperty.call(this.state.pendingToolCallsByChatId, chatId)) {
+      return;
+    }
+
+    const pendingToolCallsByChatId = { ...this.state.pendingToolCallsByChatId };
+    delete pendingToolCallsByChatId[chatId];
+    this.state = { ...this.state, pendingToolCallsByChatId };
   }
 
   addMessageToHistory(
@@ -245,6 +280,12 @@ class StateManager {
       if (pendingId) {
         this.state.pendingAssistantByChatId[chatId] = pendingId;
         delete this.state.pendingAssistantByChatId[previousHistoryKey];
+      }
+
+      const pendingCalls = this.state.pendingToolCallsByChatId[previousHistoryKey];
+      if (pendingCalls) {
+        this.state.pendingToolCallsByChatId[chatId] = pendingCalls;
+        delete this.state.pendingToolCallsByChatId[previousHistoryKey];
       }
     }
 

@@ -37,13 +37,11 @@ Demo workspace showcasing AI-assisted workflows for **Finance Proposal Assistant
 
 ## Proposal Creation UX
 
-**Today:** creation runs only through chat (client → accounts → risk → models → `createProposal`). The assistant can pause `createProposal` for confirmation (`pendingToolCalls` + `POST /ask/decisions`), but the UI does not show Allow/Deny yet and streams text only. The same steps already exist as MCP tools and as MCP REST (`/api/*`).
+Advisors create proposals in two ways:
 
-**Planned (hybrid form + chat):**
-
-1. Confirmation card for pending `createProposal` tool calls (Allow/Deny → `/ask/decisions`).
-2. Structured proposal builder (client, accounts, risk, securities, amount) fed by `/api/*`, with chat as optional assist.
-3. Form values are the source of truth for create; chat stays for Q&A and recommendations.
+1. **Confirmation card.** When chat pauses on `createProposal`, the UI shows the arguments and **Allow** / **Deny**. Those buttons call `POST /ask/decisions`.
+2. **Proposal builder.** A side panel loads clients, accounts, risks, and models from MCP REST and submits `POST /api/proposals`.
+3. **Chat** stays available for questions and recommendations.
 
 Details for agents: [AGENTS.md – Proposal Creation UX](./AGENTS.md#proposal-creation-ux). Spec, plan, and feature backlog: [docs/roadmap.md](./docs/roadmap.md).
 

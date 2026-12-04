@@ -95,6 +95,7 @@ export const domUtils = {
         <button id="theme-toggle-button">
           <span id="theme-toggle-text">Toggle Theme</span>
         </button>
+        <aside id="proposalBuilder"></aside>
       </div>
     `;
   },
@@ -116,7 +117,8 @@ export const domUtils = {
       messageInput: document.getElementById('message-input') as HTMLTextAreaElement,
       sendButton: document.getElementById('send-button') as HTMLButtonElement,
       themeToggleButton: document.getElementById('theme-toggle-button') as HTMLButtonElement,
-      themeToggleText: document.getElementById('theme-toggle-text') as HTMLElement
+      themeToggleText: document.getElementById('theme-toggle-text') as HTMLElement,
+      proposalBuilder: document.getElementById('proposalBuilder')
     };
   },
 

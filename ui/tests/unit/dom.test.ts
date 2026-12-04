@@ -58,6 +58,7 @@ describe('DOM Utilities', () => {
 
       expect(elements.themeToggleButton).toBeNull();
       expect(elements.themeToggleText).toBeNull();
+      expect(elements.proposalBuilder).toBeNull();
       // Required elements should still exist
       expect(elements.userSelect).toBeInstanceOf(HTMLSelectElement);
       expect(elements.sendButton).toBeInstanceOf(HTMLButtonElement);
