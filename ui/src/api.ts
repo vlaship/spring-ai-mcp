@@ -1,4 +1,14 @@
-import type { AskResponse, ToolCallDecisionInput, User, Chat, ChatHistoryResponse, StreamEvent } from './types.js';
+import type {
+  AskResponse,
+  ToolCallDecisionInput,
+  User,
+  Chat,
+  ChatHistoryResponse,
+  StreamEvent,
+  ProposalDraftResponse,
+  ProposalCritiqueRequest,
+  ProposalCritiqueResponse,
+} from './types.js';
 import { normalizeBaseUrl, getUIConfig, inferAssistantBaseUrl } from './utils.js';
 
 const API_BASE_URL = normalizeBaseUrl(
@@ -79,6 +89,31 @@ export async function postToolCallDecisions(
   body: { readonly chatId: string; readonly decisions: readonly ToolCallDecisionInput[] }
 ): Promise<AskResponse> {
   return fetchJson<AskResponse>('/ask/decisions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-User-Id': userId,
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function draftProposal(userId: string, note: string): Promise<ProposalDraftResponse> {
+  return fetchJson<ProposalDraftResponse>('/proposals/draft', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-User-Id': userId,
+    },
+    body: JSON.stringify({ note }),
+  });
+}
+
+export async function critiqueProposal(
+  userId: string,
+  body: ProposalCritiqueRequest
+): Promise<ProposalCritiqueResponse> {
+  return fetchJson<ProposalCritiqueResponse>('/proposals/critique', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

@@ -40,12 +40,46 @@ export interface StreamEvent {
   readonly answer?: string | null;
   readonly error?: string;
   readonly pendingToolCalls?: readonly PendingToolCall[] | null;
+  readonly suggestions?: readonly string[] | null;
 }
 
 export interface AskResponse {
   readonly chatId: string;
   readonly answer?: string | null;
   readonly pendingToolCalls?: readonly PendingToolCall[] | null;
+  readonly suggestions?: readonly string[] | null;
+}
+
+export interface ProposalDraftResponse {
+  readonly faId?: string | null;
+  readonly clientId?: string | null;
+  readonly clientName?: string | null;
+  readonly accountIds?: readonly string[] | null;
+  readonly riskId?: string | null;
+  readonly riskName?: string | null;
+  readonly modelId?: string | null;
+  readonly currency?: string | null;
+  readonly amount?: number | null;
+  readonly rationale?: string | null;
+}
+
+export interface ProposalCritiqueRequest {
+  readonly faId?: string | null;
+  readonly clientId?: string | null;
+  readonly clientName?: string | null;
+  readonly accountIds?: readonly string[] | null;
+  readonly riskId?: string | null;
+  readonly riskName?: string | null;
+  readonly modelId?: string | null;
+  readonly currency?: string | null;
+  readonly amount?: number | null;
+  readonly note?: string | null;
+}
+
+export interface ProposalCritiqueResponse {
+  readonly strengths?: readonly string[] | null;
+  readonly risks?: readonly string[] | null;
+  readonly clientQuestions?: readonly string[] | null;
 }
 
 export interface ToolCallDecisionInput {
@@ -65,6 +99,7 @@ export interface AppState {
   readonly pendingAssistantByChatId: Record<string, string>;
   readonly pendingAssistantIntervals: Record<string, number>;
   readonly pendingToolCallsByChatId: Record<string, readonly PendingToolCall[]>;
+  readonly suggestionsByChatId: Record<string, readonly string[]>;
 }
 
 export enum Theme {
@@ -146,7 +181,9 @@ export interface DOMElements {
 export interface RenderOptions {
   readonly placeholder?: string;
   readonly pendingToolCalls?: readonly PendingToolCall[];
+  readonly suggestions?: readonly string[];
   readonly onDecision?: (allow: boolean) => void;
+  readonly onSuggestion?: (suggestion: string) => void;
   readonly isBusy?: boolean;
 }
 

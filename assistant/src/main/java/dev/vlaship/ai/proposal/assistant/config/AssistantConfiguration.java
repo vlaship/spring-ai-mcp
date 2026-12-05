@@ -14,6 +14,8 @@ import org.springframework.ai.model.tool.ToolCallConfirmationPolicy;
 import org.springframework.ai.session.EventFilter;
 import org.springframework.ai.session.SessionService;
 import org.springframework.ai.session.advisor.SessionAdvisors;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -21,6 +23,7 @@ import org.springframework.data.relational.core.mapping.event.BeforeConvertCallb
 import org.springframework.scheduling.annotation.EnableAsync;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 
 @EnableAsync
 @Configuration
@@ -65,16 +68,38 @@ public class AssistantConfiguration {
      */
     @Bean
     ToolCallConfirmationPolicy createProposalConfirmationPolicy() {
-        return (toolCall, toolMetadata) -> {
-            var name = toolCall.name();
-            return CREATE_PROPOSAL_TOOL.equals(name) || name.endsWith("_" + CREATE_PROPOSAL_TOOL);
-        };
+        return (toolCall, toolMetadata) -> isCreateProposalTool(toolCall.name());
     }
 
     @Bean("summarizeClient")
     ChatClient summarizeClient(ChatClient.Builder builder) {
         return builder
                 .defaultSystem(AssistantConstants.SUMMARY_SYSTEM_PROMPT)
+                .build();
+    }
+
+    @Bean("proposalDraftChatClient")
+    ChatClient proposalDraftChatClient(
+            SyncMcpToolCallbackProvider syncMcpToolCallbackProvider,
+            ChatClient.Builder builder
+    ) {
+        return builder
+                .defaultSystem(AssistantConstants.DRAFT_SYSTEM_PROMPT)
+                .defaultTools(readOnlyToolCallbackProvider(syncMcpToolCallbackProvider))
+                .build();
+    }
+
+    @Bean("proposalCritiqueChatClient")
+    ChatClient proposalCritiqueChatClient(ChatClient.Builder builder) {
+        return builder
+                .defaultSystem(AssistantConstants.CRITIQUE_SYSTEM_PROMPT)
+                .build();
+    }
+
+    @Bean("suggestClient")
+    ChatClient suggestClient(ChatClient.Builder builder) {
+        return builder
+                .defaultSystem(AssistantConstants.SUGGEST_SYSTEM_PROMPT)
                 .build();
     }
 
@@ -98,5 +123,19 @@ public class AssistantConfiguration {
             }
             return chat;
         };
+    }
+
+    static boolean isCreateProposalTool(String name) {
+        return CREATE_PROPOSAL_TOOL.equals(name) || name.endsWith("_" + CREATE_PROPOSAL_TOOL);
+    }
+
+    /**
+     * Lazy filter so MCP tools are resolved on each call (not at bean creation),
+     * excluding createProposal and MCP-prefixed variants.
+     */
+    static ToolCallbackProvider readOnlyToolCallbackProvider(SyncMcpToolCallbackProvider provider) {
+        return () -> Arrays.stream(provider.getToolCallbacks())
+                .filter(callback -> !isCreateProposalTool(callback.getToolDefinition().name()))
+                .toArray(ToolCallback[]::new);
     }
 }

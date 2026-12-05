@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProposalBuilder } from '../../src/proposal-builder.js';
+import { critiqueProposal, draftProposal } from '../../src/api.js';
 import { createProposal, fetchAccounts, fetchClients, fetchModels, fetchRisks } from '../../src/mcp-api.js';
 
 vi.mock('../../src/mcp-api.js', () => ({
@@ -10,11 +11,18 @@ vi.mock('../../src/mcp-api.js', () => ({
   createProposal: vi.fn(),
 }));
 
+vi.mock('../../src/api.js', () => ({
+  draftProposal: vi.fn(),
+  critiqueProposal: vi.fn(),
+}));
+
 const mockFetchClients = vi.mocked(fetchClients);
 const mockFetchAccounts = vi.mocked(fetchAccounts);
 const mockFetchRisks = vi.mocked(fetchRisks);
 const mockFetchModels = vi.mocked(fetchModels);
 const mockCreateProposal = vi.mocked(createProposal);
+const mockDraftProposal = vi.mocked(draftProposal);
+const mockCritiqueProposal = vi.mocked(critiqueProposal);
 
 const client = { id: 'c1', name: 'Client One' };
 const otherClient = { id: 'c2', name: 'Client Two' };
@@ -44,9 +52,11 @@ describe('ProposalBuilder', () => {
     mockFetchRisks.mockReset();
     mockFetchModels.mockReset();
     mockCreateProposal.mockReset();
+    mockDraftProposal.mockReset();
+    mockCritiqueProposal.mockReset();
     root = document.createElement('div');
     document.body.appendChild(root);
-    builder = new ProposalBuilder(root);
+    builder = new ProposalBuilder(root, { getUserId: () => 'user-1' });
   });
 
   it('clears later fields when the FA ID or client changes and ignores a stale load', async () => {
@@ -339,5 +349,123 @@ describe('ProposalBuilder', () => {
       .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     await vi.waitFor(() => expect(builder.getState().createdProposal?.id).toBe('p2'));
     expect(mockCreateProposal.mock.calls[0]![0].amount).toEqual({ currency: 'EUR', value: 25 });
+  });
+
+  it('fills the form from an AI draft without submitting a proposal', async () => {
+    mockDraftProposal.mockResolvedValue({
+      faId: 'FA01',
+      clientId: 'c1',
+      clientName: 'Client One',
+      accountIds: ['a1'],
+      riskId: 'r1',
+      riskName: 'Moderate',
+      modelId: 'm1',
+      currency: 'USD',
+      amount: 50000,
+      rationale: 'Matches the note.',
+    });
+    mockFetchClients.mockResolvedValue([client]);
+    mockFetchAccounts.mockResolvedValue([openAccount, closedAccount]);
+    mockFetchRisks.mockResolvedValue([risk]);
+    mockFetchModels.mockResolvedValue([model]);
+
+    builder.setNoteText('Draft $50k moderate proposal for FA01 Client One');
+    await builder.fillFromNote();
+
+    expect(mockDraftProposal).toHaveBeenCalledWith('user-1', 'Draft $50k moderate proposal for FA01 Client One');
+    expect(mockCreateProposal).not.toHaveBeenCalled();
+    expect(builder.getState().faId).toBe('FA01');
+    expect(builder.getState().client).toEqual(client);
+    expect(builder.getState().selectedAccountIds).toEqual(['a1']);
+    expect(builder.getState().risk).toEqual(risk);
+    expect(builder.getState().model).toEqual(model);
+    expect(builder.getState().amountText).toBe('50000');
+    expect(builder.getState().draftRationale).toBe('Matches the note.');
+  });
+
+  it('shows critique text without creating a proposal', async () => {
+    mockCritiqueProposal.mockResolvedValue({
+      strengths: ['Diversified holdings'],
+      risks: ['Cash drag'],
+      clientQuestions: ['Confirm liquidity needs'],
+    });
+
+    await builder.challengeProposal();
+
+    expect(mockCritiqueProposal).toHaveBeenCalled();
+    expect(mockCreateProposal).not.toHaveBeenCalled();
+    expect(builder.getState().critique?.strengths).toEqual(['Diversified holdings']);
+    expect(root.querySelector('#proposalCritique')?.textContent).toContain('Diversified holdings');
+    expect(root.querySelector('#proposalCritique')?.textContent).toContain('Cash drag');
+  });
+
+  it('preserves FA ID, uppercases currency, and leaves unknown models unset', async () => {
+    mockFetchClients.mockResolvedValue([client]);
+    mockFetchAccounts.mockResolvedValue([openAccount]);
+    mockFetchRisks.mockResolvedValue([risk]);
+    mockFetchModels.mockResolvedValue([model, { id: 'm2', securities: [security] }]);
+    await builder.setFaId('FA01');
+
+    mockDraftProposal.mockResolvedValue({
+      faId: null,
+      clientId: 'c1',
+      clientName: null,
+      accountIds: ['a1'],
+      riskId: 'r1',
+      riskName: null,
+      modelId: 'unknown-model',
+      currency: 'usd',
+      amount: 12000,
+      rationale: 'Partial draft.',
+    });
+
+    builder.setNoteText('Partial note');
+    await builder.fillFromNote();
+
+    expect(builder.getState().faId).toBe('FA01');
+    expect(builder.getState().amountCurrency).toBe('USD');
+    expect(builder.getState().model).toBeNull();
+    expect(builder.getState().amountText).toBe('12000');
+  });
+
+  it('clears stale critique when the advisor edits a field', async () => {
+    mockCritiqueProposal.mockResolvedValue({
+      strengths: ['Diversified holdings'],
+      risks: ['Cash drag'],
+      clientQuestions: ['Confirm liquidity needs'],
+    });
+    await builder.challengeProposal();
+    expect(builder.getState().critique).not.toBeNull();
+
+    builder.setAmountText('75000');
+
+    expect(builder.getState().critique).toBeNull();
+    expect(builder.getState().draftRationale).toBeNull();
+    expect(root.querySelector('#proposalCritique')?.textContent).toBe('');
+  });
+
+  it('rejects concurrent AI fill while loading', async () => {
+    const pending = deferred<Awaited<ReturnType<typeof draftProposal>>>();
+    mockDraftProposal.mockImplementationOnce(() => pending.promise);
+
+    builder.setNoteText('Draft note');
+    const first = builder.fillFromNote();
+    const second = builder.fillFromNote();
+    pending.resolve({
+      faId: null,
+      clientId: null,
+      clientName: null,
+      accountIds: null,
+      riskId: null,
+      riskName: null,
+      modelId: null,
+      currency: null,
+      amount: null,
+      rationale: null,
+    });
+    await first;
+    await second;
+
+    expect(mockDraftProposal).toHaveBeenCalledTimes(1);
   });
 });

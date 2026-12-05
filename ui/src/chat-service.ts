@@ -59,6 +59,7 @@ export class ChatService {
     stateManager.addMessageToHistory('user', question, historyKey);
     
     stateManager.addAssistantPlaceholder(historyKey);
+    stateManager.clearSuggestions(historyKey);
     
     stateManager.setIsSending(true);
     
@@ -101,8 +102,10 @@ export class ChatService {
               stateManager.clearAssistantPlaceholder(currentHistoryKey);
             }
             stateManager.setPendingToolCalls(resolvedChatId, event.pendingToolCalls);
+            stateManager.clearSuggestions(resolvedChatId);
           } else {
             stateManager.resolveAssistantPlaceholder(currentHistoryKey, finalAnswer);
+            stateManager.setSuggestions(resolvedChatId, event.suggestions ?? null);
           }
           stateManager.setIsSending(false);
           onComplete?.(resolvedChatId, finalAnswer);
@@ -135,6 +138,7 @@ export class ChatService {
     stateManager.setIsComposingNewChat(true);
     
     stateManager.setChatHistory(DRAFT_CHAT_KEY, []);
+    stateManager.clearSuggestions(DRAFT_CHAT_KEY);
     
     const pendingId = state.pendingAssistantByChatId[DRAFT_CHAT_KEY];
     if (pendingId) {
@@ -187,8 +191,10 @@ export class ChatService {
       }
       if (response.pendingToolCalls?.length) {
         stateManager.setPendingToolCalls(chatId, response.pendingToolCalls);
+        stateManager.clearSuggestions(chatId);
       } else {
         stateManager.clearPendingToolCalls(chatId);
+        stateManager.setSuggestions(chatId, response.suggestions ?? null);
       }
       const answerText = response.answer;
       if (answerText?.trim()) {

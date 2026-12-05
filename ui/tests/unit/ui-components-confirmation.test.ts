@@ -65,4 +65,32 @@ describe('confirmation card', () => {
     expect(history.querySelector('.tool-confirmation__arguments')?.textContent).toBe('{}');
     expect(history.querySelector('.tool-confirmation__allow')).toBeNull();
   });
+
+  it('renders suggestion chips and hides them while a confirmation card is open', () => {
+    const { history, ui } = mount();
+    const onSuggestion = vi.fn();
+    const messages: Message[] = [{
+      id: 'm1',
+      role: 'assistant',
+      content: 'Here is a plan.',
+      timestamp: null,
+      status: 'complete',
+    }];
+
+    ui.renderChatHistory(messages, {
+      suggestions: ['Validate suitability', 'Compare models'],
+      onSuggestion,
+    });
+
+    expect(history.querySelectorAll('.suggestion-chip')).toHaveLength(2);
+    history.querySelectorAll<HTMLButtonElement>('.suggestion-chip')[0]!.click();
+    expect(onSuggestion).toHaveBeenCalledWith('Validate suitability');
+
+    ui.renderChatHistory(messages, {
+      pendingToolCalls: [call],
+      suggestions: ['Validate suitability'],
+      onSuggestion,
+    });
+    expect(history.querySelector('.suggestion-chips')).toBeNull();
+  });
 });

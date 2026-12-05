@@ -11,7 +11,7 @@ This file holds all plans for the assistant:
 
 ## Part 1. Spring AI and MCP feature backlog
 
-**Status:** P00 is `DONE`. P01–P09 are an idea backlog.  
+**Status:** P00 and P01 are `DONE`. P02–P09 are an idea backlog.  
 **Scope:** Pet project to explore **Spring Boot 4.2**, **Spring AI 2.1**, and **MCP (Streamable HTTP)**.
 
 ### Pet-project principles (no overengineering)
@@ -42,7 +42,7 @@ This file holds all plans for the assistant:
 | Wave | ID | Package | Spring AI / MCP focus | Status | Size |
 | --- | --- | --- | --- | --- | --- |
 | 0 | P00 | Proposal creation UX (confirmation card + builder) | Human-in-the-loop `ToolCallDecisions` + MCP REST | DONE | M |
-| 1 | P01 | Structured output and AI auto-drafting | `ChatClient.entity()`, `BeanOutputConverter`, JSON Schema | IDEA | S |
+| 1 | P01 | Structured output and AI auto-drafting | `ChatClient.entity()`, `BeanOutputConverter`, JSON Schema | DONE | S |
 | 1 | P02 | Agent transparency and stream UX | Custom `StreamAdvisor`, NDJSON tool events, stream cancel | IDEA | S |
 | 2 | P03 | PostgreSQL persistence, validation, Text-to-SQL, and guardrails | `mcp-server` JDBC + `@McpTool` rules + `queryData` + `SafeGuardAdvisor` | IDEA | M |
 | 2 | P04 | Modular RAG and inline citations | `RetrievalAugmentationAdvisor`, `RewriteQueryTransformer`, `Filter.Expression` | IDEA | M |
@@ -450,3 +450,91 @@ Note: `ui/tsconfig.json` enables `exactOptionalPropertyTypes: true`; include `| 
 - [x] **Step 1:** Update `AGENTS.md` and `README.md` (`Proposal Creation UX`) to describe the shipped confirmation card and proposal builder in present tense.
 - [x] **Step 2:** Run `cd mcp-server; mvn clean test`, `cd assistant; mvn clean test`, and `cd ui; npm run type-check; npm run build:all; npm run test:ci`.
 - [x] **Step 3:** Commit documentation updates.
+
+---
+
+### P01. Structured output and AI auto-drafting
+
+#### P01 spec
+
+**Date:** 2026-12-05  
+**Status:** DONE
+
+##### Intent
+
+Advisors still type free-form notes and chat answers. Practice Spring AI structured outputs (`ChatClient.entity()`) to draft the P00 builder, suggest next chat steps, and critique a draft proposal without parsing free-form LLM text in Java or TypeScript.
+
+##### Goals
+
+- Auto-fill the proposal builder from a free-text note via `POST /proposals/draft` and `ChatClient.entity(ProposalDraftResponse.class)`.
+- Return 2–3 follow-up suggestion chips on completed chat answers (`suggestions: string[]`).
+- Challenge the active builder draft via `POST /proposals/critique` and `ChatClient.entity(ProposalCritiqueResponse.class)`.
+
+##### Non-goals
+
+- Submit or confirm `createProposal` from the draft or critique paths.
+- Persist draft notes, suggestions, or critiques in PostgreSQL.
+- Change MCP tool signatures or the createProposal confirmation policy.
+
+##### Constraints
+
+- Keep `/ask`, `/ask/stream`, `/ask/decisions`, and MCP `/api/*` green.
+- Draft ChatClient may call read-only MCP tools only (exclude `createProposal`).
+- Suggestions and critique fail soft when the model call fails (empty list / HTTP 502 with message).
+- UI keeps Vitest coverage gates (90% global; 95% on `src/state.ts` and `src/chat-service.ts`).
+- Follow ASD-STE100 / УТР in docs; do not add `Co-authored-by` trailers.
+
+##### Design
+
+1. **AI-0101 Draft** – Advisor pastes a note in the builder. UI posts `{ note }` to assistant `POST /proposals/draft` with `X-User-Id`. Service runs a draft `ChatClient` with read-only MCP tools and `.entity(ProposalDraftResponse)`. UI applies returned ids/names/amount to the builder cascade without submit.
+2. **AI-0102 Suggestions** – After a completed `/ask` or `/ask/stream` answer (no pending tools), assistant calls a no-tool `ChatClient.entity(FollowUpSuggestions)` and returns up to 3 strings on `AnswerResponse` / `AnswerStreamEvent`. UI renders chips; a click fills the composer and sends.
+3. **AI-0103 Critique** – Builder button posts the current form payload (or partial fields + note) to `POST /proposals/critique`. Service returns strengths, risks, and client questions. UI shows them in the panel. No create call.
+
+---
+
+#### P01 implementation plan
+
+> **Workspace skills:** `.agents/skills/ui-test-suite/SKILL.md` for UI tests; keep assistant tests under `assistant/src/test`.
+
+**Architecture:** Add DTOs + `ProposalStructuredService` on `assistant` for draft/critique. Extend `AnswerResponse` / `AnswerStreamEvent` with `suggestions`. Wire builder actions in `ui/src/proposal-builder.ts`, `api.ts`, `state.ts`, `chat-service.ts`, and `ui-components.ts`.
+
+##### Global Constraints
+
+- Do not enable `createProposal` on the draft ChatClient.
+- Do not wipe an open confirmation card when drafting or critiquing.
+- Keep `cd assistant; mvn clean test` and `cd ui; npm run type-check; npm run build:all; npm run test:ci` green.
+
+##### Review Focus
+
+- Draft response maps onto the existing FA → client → accounts → risk → model cascade with stale-request guards.
+- Suggestions appear only on completed answers (not while `pendingToolCalls` is set).
+- Critique never calls MCP `createProposal` or `/api/proposals`.
+
+###### Task 1: Assistant structured DTOs and ChatClients
+
+**Files:**
+- Modify: `AssistantConstants.java`, `AssistantConfiguration.java`
+- Create: `ProposalDraftRequest`, `ProposalDraftResponse`, `ProposalCritiqueRequest`, `ProposalCritiqueResponse`, `FollowUpSuggestions`
+- Modify: `AnswerResponse.java`, `AnswerStreamEvent.java`
+
+###### Task 2: Draft and critique service + controller
+
+**Files:**
+- Create: `ProposalStructuredService.java`, `ProposalAiController.java`
+- Create tests: `ProposalStructuredServiceTest.java`
+
+###### Task 3: Suggestions on ask / stream / decisions
+
+**Files:**
+- Modify: `ChatAssistantService.java`, `ChatAssistantServiceTest.java`
+
+###### Task 4: UI draft, chips, critique
+
+**Files:**
+- Modify: `types.ts`, `api.ts`, `state.ts`, `chat-service.ts`, `ui-components.ts`, `proposal-builder.ts`, `app.ts`, `styles.css`, `constants.ts`
+- Modify/create unit + integration tests under `ui/tests/`
+
+###### Task 5: Docs
+
+**Files:**
+- Modify: `AGENTS.md`, `README.md`, `docs/roadmap.md` (status `DONE` after review LGTM)

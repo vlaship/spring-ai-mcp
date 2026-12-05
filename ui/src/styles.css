@@ -650,6 +650,58 @@ body.theme-dark .theme-toggle__icon--auto {
     min-height: 1.2em;
 }
 
+.proposal-form__ai {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.proposal-form__ai textarea {
+    min-height: 72px;
+    resize: vertical;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    padding: 10px 12px;
+    font: inherit;
+    background: var(--message-form-bg);
+    color: var(--message-form-text);
+}
+
+.proposal-form__ai-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.proposal-form__rationale,
+.proposal-form__critique {
+    margin: 0;
+    white-space: pre-wrap;
+}
+
+.suggestion-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.suggestion-chip {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--chat-bubble-text);
+    border-radius: 999px;
+    padding: 8px 12px;
+    font: inherit;
+    cursor: pointer;
+}
+
+.suggestion-chip:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
 @media (max-width: 960px) {
     .app-shell {
         flex-direction: column;

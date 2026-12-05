@@ -13,22 +13,39 @@ public record AnswerStreamEvent(
         @Nullable String answer,
         boolean done,
         @Nullable String error,
-        @Nullable List<PendingToolCallResponse> pendingToolCalls
+        @Nullable List<PendingToolCallResponse> pendingToolCalls,
+        @Nullable List<String> suggestions
 ) {
 
     public static AnswerStreamEvent delta(UUID chatId, String chunk) {
-        return new AnswerStreamEvent(chatId, chunk, null, false, null, null);
+        return new AnswerStreamEvent(chatId, chunk, null, false, null, null, null);
     }
 
     public static AnswerStreamEvent completed(UUID chatId, @Nullable String answer) {
-        return new AnswerStreamEvent(chatId, null, answer, true, null, null);
+        return completed(chatId, answer, null);
+    }
+
+    public static AnswerStreamEvent completed(
+            UUID chatId,
+            @Nullable String answer,
+            @Nullable List<String> suggestions
+    ) {
+        return new AnswerStreamEvent(
+                chatId,
+                null,
+                answer,
+                true,
+                null,
+                null,
+                suggestions == null ? null : List.copyOf(suggestions)
+        );
     }
 
     public static AnswerStreamEvent pending(UUID chatId, List<PendingToolCallResponse> pendingToolCalls) {
-        return new AnswerStreamEvent(chatId, null, null, true, null, List.copyOf(pendingToolCalls));
+        return new AnswerStreamEvent(chatId, null, null, true, null, List.copyOf(pendingToolCalls), null);
     }
 
     public static AnswerStreamEvent error(UUID chatId, String message) {
-        return new AnswerStreamEvent(chatId, null, null, true, message, null);
+        return new AnswerStreamEvent(chatId, null, null, true, message, null, null);
     }
 }

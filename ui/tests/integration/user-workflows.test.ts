@@ -657,5 +657,76 @@ describe('User Workflows Integration Tests', () => {
         }
       }
     });
+
+    it('keeps the confirmation card when the builder drafts or critiques', async () => {
+      const view = window as unknown as { UI_CONFIG?: { assistantBaseUrl?: string; mcpBaseUrl?: string } };
+      const previousConfig = view.UI_CONFIG;
+      view.UI_CONFIG = {
+        assistantBaseUrl: 'http://localhost:8081/proposal-assistant-service',
+        mcpBaseUrl: 'http://localhost:8082',
+      };
+      try {
+        stateManager.setSelectedUserId('user-1');
+        stateManager.setSelectedChatId('chat-1');
+        stateManager.setPendingToolCalls('chat-1', [pending]);
+        uiComponents.renderChatHistory([], { pendingToolCalls: [pending] });
+
+        vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+          const url = String(input);
+          if (url.includes('/proposals/draft')) {
+            return new Response(JSON.stringify({
+              faId: 'FA01',
+              clientId: 'c1',
+              riskId: 'r1',
+              modelId: 'm1',
+              currency: 'USD',
+              amount: 1000,
+              rationale: 'Drafted.',
+            }), { status: 200 });
+          }
+          if (url.includes('/proposals/critique')) {
+            return new Response(JSON.stringify({
+              strengths: ['Diversified'],
+              risks: ['Cash drag'],
+              clientQuestions: ['Liquidity?'],
+            }), { status: 200 });
+          }
+          if (url.includes('/api/clients')) {
+            return new Response(JSON.stringify([{ id: 'c1', name: 'Client One' }]), { status: 200 });
+          }
+          if (url.includes('/api/accounts')) {
+            return new Response(JSON.stringify([{ id: 'a1', status: 'OPEN' }]), { status: 200 });
+          }
+          if (url.includes('/api/risks')) {
+            return new Response(JSON.stringify([{ id: 'r1', name: 'Moderate' }]), { status: 200 });
+          }
+          if (url.includes('/api/models')) {
+            return new Response(JSON.stringify([{
+              id: 'm1',
+              securities: [{ id: 's1', ticker: 'BND', cusip: 'C', isin: 'I' }],
+            }]), { status: 200 });
+          }
+          return new Response('not found', { status: 404 });
+        }));
+
+        const builderRoot = elements.proposalBuilder ?? document.createElement('div');
+        const builder = new ProposalBuilder(builderRoot, { getUserId: () => 'user-1' });
+        builder.setNoteText('Draft $1k for FA01');
+        await builder.fillFromNote();
+        await builder.challengeProposal();
+
+        expect(builder.getState().faId).toBe('FA01');
+        expect(builder.getState().critique?.strengths).toEqual(['Diversified']);
+        expect(stateManager.getPendingToolCalls('chat-1')).toEqual([pending]);
+        expect(elements.chatHistory.querySelector('.tool-confirmation')).toBeTruthy();
+      } finally {
+        vi.unstubAllGlobals();
+        if (previousConfig === undefined) {
+          delete view.UI_CONFIG;
+        } else {
+          view.UI_CONFIG = previousConfig;
+        }
+      }
+    });
   });
 });
