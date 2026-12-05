@@ -3,7 +3,7 @@
 # Empty stage. --build-context maven=... replaces it. A plain docker build stays empty.
 FROM scratch AS maven
 
-FROM maven:3.9-eclipse-temurin-25 AS build
+FROM maven:3.10.0-eclipse-temurin-27 AS build
 
 WORKDIR /app
 
