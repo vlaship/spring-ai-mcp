@@ -3,13 +3,13 @@ package dev.vlaship.ai.proposal.assistant.service;
 import dev.vlaship.ai.proposal.assistant.AssistantConstants;
 import dev.vlaship.ai.proposal.assistant.dto.AnswerResponse;
 import dev.vlaship.ai.proposal.assistant.dto.AnswerStreamEvent;
+import dev.vlaship.ai.proposal.assistant.dto.FollowUpSuggestions;
 import dev.vlaship.ai.proposal.assistant.dto.PendingToolCallResponse;
 import dev.vlaship.ai.proposal.assistant.dto.ToolCallDecisionRequest;
 import dev.vlaship.ai.proposal.assistant.dto.ToolCallDecisionsRequest;
 import dev.vlaship.ai.proposal.assistant.model.Chat;
 import dev.vlaship.ai.proposal.assistant.repository.ChatRepository;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
@@ -24,6 +24,7 @@ import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.model.tool.ToolExecutionResult;
 import org.springframework.ai.session.advisor.SessionAdvisors;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,16 +40,36 @@ import reactor.core.publisher.Mono;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class ChatAssistantService {
 
     private final ChatClient proposalAssistantChatClient;
     private final ChatClient summarizeClient;
+    private final ChatClient suggestClient;
     private final ChatRepository chatRepository;
     private final ChatDirectoryService chatDirectoryService;
     private final PendingToolConfirmationStore pendingToolConfirmationStore;
     private final ToolCallingManager toolCallingManager;
     private final SyncMcpToolCallbackProvider syncMcpToolCallbackProvider;
+
+    public ChatAssistantService(
+            @Qualifier("proposalAssistantChatClient") ChatClient proposalAssistantChatClient,
+            @Qualifier("summarizeClient") ChatClient summarizeClient,
+            @Qualifier("suggestClient") ChatClient suggestClient,
+            ChatRepository chatRepository,
+            ChatDirectoryService chatDirectoryService,
+            PendingToolConfirmationStore pendingToolConfirmationStore,
+            ToolCallingManager toolCallingManager,
+            SyncMcpToolCallbackProvider syncMcpToolCallbackProvider
+    ) {
+        this.proposalAssistantChatClient = proposalAssistantChatClient;
+        this.summarizeClient = summarizeClient;
+        this.suggestClient = suggestClient;
+        this.chatRepository = chatRepository;
+        this.chatDirectoryService = chatDirectoryService;
+        this.pendingToolConfirmationStore = pendingToolConfirmationStore;
+        this.toolCallingManager = toolCallingManager;
+        this.syncMcpToolCallbackProvider = syncMcpToolCallbackProvider;
+    }
 
     @Transactional
     public AnswerResponse ask(UUID userId, String question, @Nullable UUID chatId) {
@@ -162,8 +183,8 @@ public class ChatAssistantService {
             }
 
             var finalAnswer = builder.toString();
-            finalizeAnswer(resolvedChat, sanitizedQuestion, finalAnswer);
-            return AnswerStreamEvent.completed(resolvedChatId, finalAnswer);
+            var response = finalizeAnswer(resolvedChat, sanitizedQuestion, finalAnswer);
+            return AnswerStreamEvent.completed(resolvedChatId, finalAnswer, response.suggestions());
         });
 
         return Flux
@@ -275,7 +296,8 @@ public class ChatAssistantService {
             chatRepository.save(chatToSave);
         }
 
-        return AnswerResponse.completed(resolvedChatId, answer);
+        var suggestions = suggestFollowUps(sanitizedQuestion, answer);
+        return AnswerResponse.completed(resolvedChatId, answer, suggestions.isEmpty() ? null : suggestions);
     }
 
     @Nullable
@@ -302,6 +324,34 @@ public class ChatAssistantService {
         } catch (RuntimeException ex) {
             log.warn("Failed to generate chat title via model. {}", ex.getMessage());
             return null;
+        }
+    }
+
+    private List<String> suggestFollowUps(String userMessage, String assistantMessage) {
+        var prompt = AssistantConstants.SUGGEST_USER_PROMPT.formatted(
+                StringUtils.trimToEmpty(userMessage),
+                StringUtils.trimToEmpty(assistantMessage)
+        );
+
+        try {
+            var result = suggestClient
+                    .prompt()
+                    .user(prompt)
+                    .call()
+                    .entity(FollowUpSuggestions.class);
+
+            if (result == null || result.suggestions() == null) {
+                return List.of();
+            }
+
+            return result.suggestions().stream()
+                    .map(StringUtils::trimToNull)
+                    .filter(Objects::nonNull)
+                    .limit(3)
+                    .toList();
+        } catch (RuntimeException ex) {
+            log.warn("Failed to generate follow-up suggestions. {}", ex.getMessage());
+            return List.of();
         }
     }
 }

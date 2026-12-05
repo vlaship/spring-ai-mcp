@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, postToolCallDecisions } from '../../src/api.js';
+import { ApiError, critiqueProposal, draftProposal, postToolCallDecisions } from '../../src/api.js';
 
 describe('postToolCallDecisions', () => {
   afterEach(() => {
@@ -52,5 +52,60 @@ describe('postToolCallDecisions', () => {
       chatId: 'chat-1',
       decisions: [{ key: 'call-1', allow: false }],
     })).rejects.toBeInstanceOf(ApiError);
+  });
+});
+
+describe('draftProposal and critiqueProposal', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('posts a draft note with the user id', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      faId: 'FA01',
+      amount: 50000,
+      rationale: 'Drafted.',
+    }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await draftProposal('user-1', 'Draft $50k for FA01');
+
+    expect(response.faId).toBe('FA01');
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toMatch(/\/proposals\/draft$/);
+    expect(init.method).toBe('POST');
+    const headers = new Headers(init.headers);
+    expect(headers.get('X-User-Id')).toBe('user-1');
+    expect(JSON.parse(String(init.body))).toEqual({ note: 'Draft $50k for FA01' });
+  });
+
+  it('posts a critique payload with the user id', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      strengths: ['Diversified'],
+      risks: ['Cash drag'],
+      clientQuestions: ['Liquidity?'],
+    }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const body = { faId: 'FA01', amount: 50000, note: 'Check this' };
+    const response = await critiqueProposal('user-1', body);
+
+    expect(response.strengths).toEqual(['Diversified']);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toMatch(/\/proposals\/critique$/);
+    expect(JSON.parse(String(init.body))).toEqual(body);
+  });
+
+  it('propagates draft API errors', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      message: 'Draft failed.',
+    }), { status: 502, statusText: 'Bad Gateway' })));
+
+    await expect(draftProposal('user-1', 'note')).rejects.toMatchObject({
+      name: 'ApiError',
+      message: 'Draft failed.',
+      status: 502,
+    });
   });
 });

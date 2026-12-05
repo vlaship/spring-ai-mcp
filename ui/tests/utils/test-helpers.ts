@@ -306,6 +306,8 @@ export const dataUtils = {
       isComposingNewChat: false,
       pendingAssistantByChatId: {},
       pendingAssistantIntervals: {},
+      pendingToolCallsByChatId: {},
+      suggestionsByChatId: {},
       ...overrides
     };
   },
@@ -469,7 +471,9 @@ export const stateUtils = {
       isSending: false,
       isComposingNewChat: false,
       pendingAssistantByChatId: {},
-      pendingAssistantIntervals: {}
+      pendingAssistantIntervals: {},
+      pendingToolCallsByChatId: {},
+      suggestionsByChatId: {}
     };
   },
 
@@ -493,7 +497,9 @@ export const stateUtils = {
       isSending: false,
       isComposingNewChat: false,
       pendingAssistantByChatId: {},
-      pendingAssistantIntervals: {}
+      pendingAssistantIntervals: {},
+      pendingToolCallsByChatId: {},
+      suggestionsByChatId: {}
     };
   },
 

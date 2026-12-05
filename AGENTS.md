@@ -29,9 +29,11 @@ This repository hosts two Spring Boot applications and one TypeScript web UI for
 
 - **Artifact & Port**: `proposal-assistant-service`, context path `/proposal-assistant-service`. Runs on port `8081` (`SERVER_PORT` override supported).
 - **Endpoints**:
-  - `GET /ask?question=...&chatId=...` (`AssistantController`) – synchronous Q&A; requires `X-User-Id` UUID header. May return `pendingToolCalls` when `createProposal` waits for confirmation.
+  - `GET /ask?question=...&chatId=...` (`AssistantController`) – synchronous Q&A; requires `X-User-Id` UUID header. May return `pendingToolCalls` when `createProposal` waits for confirmation. Completed answers may include `suggestions`.
   - `POST /ask/decisions` (`AssistantController`) – allow/deny paused tool calls (`ToolCallDecisionsRequest`); requires `X-User-Id` UUID header.
-  - `GET /ask/stream?question=...&chatId=...` (`AssistantController`) – NDJSON streaming (`application/x-ndjson`, `Flux<AnswerStreamEvent>`); requires `X-User-Id` UUID header. Final event may include `pendingToolCalls`.
+  - `GET /ask/stream?question=...&chatId=...` (`AssistantController`) – NDJSON streaming (`application/x-ndjson`, `Flux<AnswerStreamEvent>`); requires `X-User-Id` UUID header. Final event may include `pendingToolCalls` or `suggestions`.
+  - `POST /proposals/draft` (`ProposalAiController`) – structured builder draft from a free-text note via `ChatClient.entity(ProposalDraftResponse)`; requires `X-User-Id` UUID header.
+  - `POST /proposals/critique` (`ProposalAiController`) – structured devil's-advocate critique via `ChatClient.entity(ProposalCritiqueResponse)`; requires `X-User-Id` UUID header.
   - `POST /embeddings` (`EmbeddingController`) – async (`@Async`, `202 Accepted`) ingestion of `List<EmbeddingDocumentRequest>` into `VectorStore`.
   - `GET /users` (`ChatDirectoryController`) – lists demo financial advisors.
   - `GET /chats` (`ChatDirectoryController`) – lists chat summaries for `X-User-Id`.
@@ -39,6 +41,8 @@ This repository hosts two Spring Boot applications and one TypeScript web UI for
 - **Spring AI Configuration (`AssistantConfiguration`)**:
   - `proposalAssistantChatClient`: uses `AssistantConstants.ASSISTANT_SYSTEM_PROMPT`, `QuestionAnswerAdvisor`, `ToolIterationLoggingAdvisor` (order inside `ToolCallingAdvisor`), JDBC session memory (`SessionService` from `spring-ai-starter-model-session-jdbc`, `SessionAdvisors` with `EventFilter.lastN(20)` at `ToolCallingAdvisor.DEFAULT_ORDER + 100` so memory stays inside the tool loop, scoped by `SessionAdvisors.session(chatId)`), and `SyncMcpToolCallbackProvider` via `defaultTools`. `createProposal` requires human confirmation via `spring.ai.tools.confirmation.tools` plus a `ToolCallConfirmationPolicy` bean.
   - `summarizeClient`: uses `AssistantConstants.SUMMARY_SYSTEM_PROMPT` to generate short chat titles (max 60 characters).
+  - `proposalDraftChatClient`: read-only MCP tools (excludes `createProposal`) for `POST /proposals/draft`.
+  - `proposalCritiqueChatClient` / `suggestClient`: no-tool clients for critique and follow-up suggestion chips.
 - **Profiles**:
   - `ollama`: `llama3.2:3b` chat + `nomic-embed-text` (768 dimensions, `vector_store_small`).
   - `openai`: `gpt-5-nano` chat + `text-embedding-3-small` (1536 dimensions, `vector_store_large`).
@@ -75,12 +79,12 @@ This repository hosts two Spring Boot applications and one TypeScript web UI for
 Advisors use chat and a proposal builder.
 
 1. **Confirmation card.** When a chat answer ends with `pendingToolCalls`, the chat shows the tool name and the arguments. **Allow** and **Deny** send one `POST /ask/decisions` request for every call that needs confirmation. A page reload clears the card. HTTP 404 from `/ask/decisions` also clears the card.
-2. **Proposal builder.** The side panel loads clients, accounts, risks, and models from MCP REST (`/api/clients`, `/api/accounts`, `/api/risks`, `/api/models`). The advisor enters a 4-character `faId`, selects the fields, and submits. Submit calls `POST /api/proposals`. The builder does not remove an open confirmation card.
-3. **Chat.** Chat stays available for questions and recommendations.
+2. **Proposal builder.** The side panel loads clients, accounts, risks, and models from MCP REST (`/api/clients`, `/api/accounts`, `/api/risks`, `/api/models`). The advisor enters a 4-character `faId`, selects the fields, and submits. Submit calls `POST /api/proposals`. **Fill form with AI** posts to assistant `POST /proposals/draft`. **Challenge this proposal** posts to `POST /proposals/critique`. The builder does not remove an open confirmation card.
+3. **Chat.** Chat stays available for questions and recommendations. Completed answers may show suggestion chips that send the next message.
 
 MCP tools and the assistant confirmation policy stay in place.
 
-Spec and backlog: [docs/roadmap.md](./docs/roadmap.md) (P00 is DONE).
+Spec and backlog: [docs/roadmap.md](./docs/roadmap.md) (P00 and P01 are DONE).
 
 ## Coding Conventions
 

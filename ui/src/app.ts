@@ -34,7 +34,9 @@ class App {
     if (!this.elements.proposalBuilder) {
       return;
     }
-    new ProposalBuilder(this.elements.proposalBuilder);
+    new ProposalBuilder(this.elements.proposalBuilder, {
+      getUserId: () => stateManager.getState().selectedUserId,
+    });
   }
 
   private initializeTheme(): void {
@@ -144,6 +146,7 @@ class App {
     stateManager.setChatHistory(DRAFT_CHAT_KEY, []);
     stateManager.clearAllPendingAnimations();
     this.clearAllPendingToolCalls();
+    this.clearAllSuggestions();
     
     this.renderActiveChat('Choose a user, then start a new chat or open an existing one.');
     
@@ -267,9 +270,13 @@ class App {
     const key = stateManager.getActiveHistoryKey();
     const options: RenderOptions = {
       pendingToolCalls: stateManager.getPendingToolCalls(key),
+      suggestions: stateManager.getSuggestions(key),
       isBusy: stateManager.getState().isSending,
       onDecision: (allow: boolean) => {
         void this.handleToolDecision(allow);
+      },
+      onSuggestion: (suggestion: string) => {
+        void this.handleSuggestion(suggestion);
       },
     };
     const history = stateManager.getHistory(key);
@@ -278,6 +285,15 @@ class App {
       return;
     }
     this.uiComponents.renderChatHistory(history, options);
+  }
+
+  private async handleSuggestion(suggestion: string): Promise<void> {
+    const trimmed = suggestion.trim();
+    if (!trimmed || stateManager.getState().isSending || this.hasAwaitingToolCall()) {
+      return;
+    }
+    this.elements.messageInput.value = trimmed;
+    await this.handleMessageSubmit();
   }
 
   private async handleToolDecision(allow: boolean): Promise<void> {
@@ -315,6 +331,13 @@ class App {
     const pending = stateManager.getState().pendingToolCallsByChatId;
     Object.keys(pending).forEach((chatId) => {
       stateManager.clearPendingToolCalls(chatId);
+    });
+  }
+
+  private clearAllSuggestions(): void {
+    const suggestions = stateManager.getState().suggestionsByChatId;
+    Object.keys(suggestions).forEach((chatId) => {
+      stateManager.clearSuggestions(chatId);
     });
   }
 

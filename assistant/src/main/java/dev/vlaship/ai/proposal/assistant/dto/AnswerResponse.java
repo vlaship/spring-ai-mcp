@@ -10,18 +10,28 @@ import java.util.UUID;
 public record AnswerResponse(
         UUID chatId,
         @Nullable String answer,
-        @Nullable List<PendingToolCallResponse> pendingToolCalls
+        @Nullable List<PendingToolCallResponse> pendingToolCalls,
+        @Nullable List<String> suggestions
 ) {
 
     public AnswerResponse(UUID chatId, @Nullable String answer) {
-        this(chatId, answer, null);
+        this(chatId, answer, null, null);
     }
 
     public static AnswerResponse completed(UUID chatId, @Nullable String answer) {
-        return new AnswerResponse(chatId, answer, null);
+        return new AnswerResponse(chatId, answer, null, null);
+    }
+
+    public static AnswerResponse completed(UUID chatId, @Nullable String answer, @Nullable List<String> suggestions) {
+        return new AnswerResponse(
+                chatId,
+                answer,
+                null,
+                suggestions == null ? null : List.copyOf(suggestions)
+        );
     }
 
     public static AnswerResponse pending(UUID chatId, List<PendingToolCallResponse> pendingToolCalls) {
-        return new AnswerResponse(chatId, null, List.copyOf(pendingToolCalls));
+        return new AnswerResponse(chatId, null, List.copyOf(pendingToolCalls), null);
     }
 }

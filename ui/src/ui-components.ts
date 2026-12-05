@@ -137,8 +137,35 @@ export class UIComponents {
       fragment.appendChild(this.createConfirmationCard(pendingToolCalls, options));
     }
 
+    const suggestions = options.suggestions ?? [];
+    if (suggestions.length > 0 && !hasPending) {
+      fragment.appendChild(this.createSuggestionChips(suggestions, options));
+    }
+
     this.chatHistory.appendChild(fragment);
     scrollToBottom(this.chatHistory);
+  }
+
+  private createSuggestionChips(
+    suggestions: readonly string[],
+    options: RenderOptions
+  ): HTMLElement {
+    const row = document.createElement('div');
+    row.className = CSS_CLASSES.suggestionChips;
+
+    suggestions.forEach((suggestion) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = CSS_CLASSES.suggestionChip;
+      button.textContent = suggestion;
+      button.disabled = Boolean(options.isBusy);
+      button.addEventListener('click', () => {
+        options.onSuggestion?.(suggestion);
+      });
+      row.appendChild(button);
+    });
+
+    return row;
   }
 
   private createConfirmationCard(

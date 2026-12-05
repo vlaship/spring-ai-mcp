@@ -40,5 +40,7 @@ export const CSS_CLASSES = {
   toolConfirmationArguments: 'tool-confirmation__arguments',
   toolConfirmationActions: 'tool-confirmation__actions',
   toolConfirmationAllow: 'tool-confirmation__allow',
-  toolConfirmationDeny: 'tool-confirmation__deny'
+  toolConfirmationDeny: 'tool-confirmation__deny',
+  suggestionChips: 'suggestion-chips',
+  suggestionChip: 'suggestion-chip'
 } as const;

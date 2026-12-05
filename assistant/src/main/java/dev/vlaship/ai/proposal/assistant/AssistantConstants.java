@@ -42,4 +42,51 @@ public interface AssistantConstants {
             Assistant:
             %s
             """;
+
+    String DRAFT_SYSTEM_PROMPT = """
+            You draft investment proposal form fields for financial advisors.
+            Use read-only tools to resolve FA ID, client, accounts, risk, and model identifiers from the note.
+            Never call createProposal or claim that a proposal was created.
+            Return only structured fields that match available tool data. Leave unknown fields null.
+            Keep rationale to one short sentence.
+            """;
+
+    String DRAFT_USER_PROMPT = """
+            Draft proposal form fields from this advisor note:
+            %s
+            """;
+
+    String CRITIQUE_SYSTEM_PROMPT = """
+            You are a devil's advocate for investment proposal drafts.
+            Return structured strengths, risks, and client questions.
+            Do not create or submit a proposal. Keep each list item to one short sentence.
+            """;
+
+    String CRITIQUE_USER_PROMPT = """
+            Critique this proposal draft:
+            FA ID: %s
+            Client ID: %s
+            Client name: %s
+            Account IDs: %s
+            Risk ID: %s
+            Risk name: %s
+            Model ID: %s
+            Currency: %s
+            Amount: %s
+            Note: %s
+            """;
+
+    String SUGGEST_SYSTEM_PROMPT = """
+            Suggest 2 or 3 short follow-up actions an advisor can ask next in chat.
+            Each suggestion must be a complete imperative sentence the advisor can send as the next message.
+            Do not add numbering, quotes, or commentary outside the structured list.
+            """;
+
+    String SUGGEST_USER_PROMPT = """
+            Advisor question:
+            %s
+
+            Assistant answer:
+            %s
+            """;
 }

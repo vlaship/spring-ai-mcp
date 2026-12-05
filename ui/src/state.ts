@@ -13,7 +13,8 @@ class StateManager {
     isComposingNewChat: false,
     pendingAssistantByChatId: {},
     pendingAssistantIntervals: {},
-    pendingToolCallsByChatId: {}
+    pendingToolCallsByChatId: {},
+    suggestionsByChatId: {}
   };
 
   getState(): Readonly<AppState> {
@@ -111,7 +112,8 @@ class StateManager {
       isComposingNewChat: true,
       pendingAssistantByChatId: {},
       pendingAssistantIntervals: {},
-      pendingToolCallsByChatId: {}
+      pendingToolCallsByChatId: {},
+      suggestionsByChatId: {}
     };
     this.clearAllPendingAnimations();
     this.initializeDraftHistory();
@@ -163,6 +165,39 @@ class StateManager {
     const pendingToolCallsByChatId = { ...this.state.pendingToolCallsByChatId };
     delete pendingToolCallsByChatId[chatId];
     this.state = { ...this.state, pendingToolCallsByChatId };
+  }
+
+  getSuggestions(chatKey: string = this.getActiveHistoryKey()): readonly string[] {
+    return this.state.suggestionsByChatId[chatKey] ?? [];
+  }
+
+  setSuggestions(chatId: string, suggestions: readonly string[] | null): void {
+    if (suggestions !== null && !Array.isArray(suggestions)) {
+      throw new Error('Invalid state update: suggestions must be an array or null');
+    }
+
+    if (!suggestions || suggestions.length === 0) {
+      this.clearSuggestions(chatId);
+      return;
+    }
+
+    this.state = {
+      ...this.state,
+      suggestionsByChatId: {
+        ...this.state.suggestionsByChatId,
+        [chatId]: suggestions
+      }
+    };
+  }
+
+  clearSuggestions(chatId: string): void {
+    if (!Object.prototype.hasOwnProperty.call(this.state.suggestionsByChatId, chatId)) {
+      return;
+    }
+
+    const suggestionsByChatId = { ...this.state.suggestionsByChatId };
+    delete suggestionsByChatId[chatId];
+    this.state = { ...this.state, suggestionsByChatId };
   }
 
   addMessageToHistory(
@@ -286,6 +321,12 @@ class StateManager {
       if (pendingCalls) {
         this.state.pendingToolCallsByChatId[chatId] = pendingCalls;
         delete this.state.pendingToolCallsByChatId[previousHistoryKey];
+      }
+
+      const suggestions = this.state.suggestionsByChatId[previousHistoryKey];
+      if (suggestions) {
+        this.state.suggestionsByChatId[chatId] = suggestions;
+        delete this.state.suggestionsByChatId[previousHistoryKey];
       }
     }
 

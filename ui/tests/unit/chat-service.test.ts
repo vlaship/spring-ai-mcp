@@ -728,6 +728,27 @@ describe('ChatService Unit Tests', () => {
       expect(history[1].content).toBe('Hi! How can I help you?');
     });
 
+    it('stores follow-up suggestions from a completed stream event', async () => {
+      stateManager.setSelectedUserId('user1');
+      stateManager.setSelectedChatId('chat1');
+
+      mockStreamAssistantResponse.mockImplementation(async function* () {
+        yield {
+          chatId: 'chat1',
+          done: true,
+          answer: 'Consider a moderate model.',
+          suggestions: ['Validate suitability', 'Compare models'],
+        };
+      });
+
+      await chatService.sendMessage('What should I do next?');
+
+      expect(stateManager.getSuggestions('chat1')).toEqual([
+        'Validate suitability',
+        'Compare models',
+      ]);
+    });
+
     it('should handle state cleanup on errors', async () => {
       stateManager.setSelectedUserId('user1');
       stateManager.setSelectedChatId('chat1');

@@ -3,10 +3,17 @@ import type {
   ClientPayload,
   CreateProposalPayload,
   ModelPayload,
+  ProposalCritiqueResponse,
+  ProposalDraftResponse,
   ProposalPayload,
   RiskPayload,
 } from './types.js';
+import { critiqueProposal, draftProposal } from './api.js';
 import { createProposal, fetchAccounts, fetchClients, fetchModels, fetchRisks } from './mcp-api.js';
+
+export interface ProposalBuilderOptions {
+  readonly getUserId: () => string | null;
+}
 
 export interface ProposalBuilderState {
   readonly faId: string;
@@ -20,9 +27,12 @@ export interface ProposalBuilderState {
   readonly model: ModelPayload | null;
   readonly amountCurrency: string;
   readonly amountText: string;
+  readonly noteText: string;
   readonly isLoading: boolean;
   readonly error: string | null;
   readonly createdProposal: ProposalPayload | null;
+  readonly draftRationale: string | null;
+  readonly critique: ProposalCritiqueResponse | null;
 }
 
 const EMPTY_SELECTION = {
@@ -36,6 +46,8 @@ const EMPTY_SELECTION = {
   model: null,
   error: null,
   createdProposal: null,
+  draftRationale: null,
+  critique: null,
 };
 
 export class ProposalBuilder {
@@ -46,10 +58,14 @@ export class ProposalBuilder {
     ...EMPTY_SELECTION,
     amountCurrency: 'USD',
     amountText: '',
+    noteText: '',
     isLoading: false,
   };
 
-  constructor(private readonly root: HTMLElement) {
+  constructor(
+    private readonly root: HTMLElement,
+    private readonly options: ProposalBuilderOptions = { getUserId: () => null }
+  ) {
     this.renderShell();
     this.sync();
   }
@@ -102,6 +118,8 @@ export class ProposalBuilder {
       model: null,
       error: null,
       createdProposal: null,
+      critique: null,
+      draftRationale: null,
       isLoading: client !== null,
     };
     this.sync();
@@ -153,6 +171,8 @@ export class ProposalBuilder {
       selectedAccountIds: [...selected],
       error: null,
       createdProposal: null,
+      critique: null,
+      draftRationale: null,
     };
     this.sync();
   }
@@ -167,6 +187,8 @@ export class ProposalBuilder {
       model: null,
       error: null,
       createdProposal: null,
+      critique: null,
+      draftRationale: null,
       isLoading: risk !== null,
     };
     this.sync();
@@ -192,17 +214,111 @@ export class ProposalBuilder {
 
   selectModel(modelId: string): void {
     const model = this.state.models.find((item) => item.id === modelId) ?? null;
-    this.state = { ...this.state, model, error: null, createdProposal: null };
+    this.state = {
+      ...this.state,
+      model,
+      error: null,
+      createdProposal: null,
+      critique: null,
+      draftRationale: null,
+    };
     this.sync();
   }
 
   setAmountText(amountText: string): void {
-    this.state = { ...this.state, amountText, error: null, createdProposal: null };
+    this.state = {
+      ...this.state,
+      amountText,
+      error: null,
+      createdProposal: null,
+      critique: null,
+      draftRationale: null,
+    };
     this.sync();
   }
 
   setAmountCurrency(amountCurrency: string): void {
-    this.state = { ...this.state, amountCurrency, error: null, createdProposal: null };
+    this.state = {
+      ...this.state,
+      amountCurrency,
+      error: null,
+      createdProposal: null,
+      critique: null,
+      draftRationale: null,
+    };
+    this.sync();
+  }
+
+  setNoteText(noteText: string): void {
+    this.state = { ...this.state, noteText, error: null };
+    this.sync();
+  }
+
+  async fillFromNote(): Promise<void> {
+    if (this.state.isLoading) {
+      return;
+    }
+
+    const userId = this.options.getUserId();
+    const note = this.state.noteText.trim();
+    if (!userId) {
+      this.state = { ...this.state, error: 'Select an advisor before using AI fill.' };
+      this.sync();
+      return;
+    }
+    if (!note) {
+      this.state = { ...this.state, error: 'Enter a note for AI fill.' };
+      this.sync();
+      return;
+    }
+
+    const seq = ++this.requestSeq;
+    this.state = { ...this.state, isLoading: true, error: null, critique: null };
+    this.sync();
+
+    try {
+      const draft = await draftProposal(userId, note);
+      if (seq !== this.requestSeq) {
+        return;
+      }
+      await this.applyDraft(draft, seq);
+    } catch (error) {
+      if (seq !== this.requestSeq) {
+        return;
+      }
+      this.state = { ...this.state, isLoading: false, error: errorText(error) };
+      this.sync();
+    }
+  }
+
+  async challengeProposal(): Promise<void> {
+    if (this.state.isLoading) {
+      return;
+    }
+
+    const userId = this.options.getUserId();
+    if (!userId) {
+      this.state = { ...this.state, error: 'Select an advisor before challenging the proposal.' };
+      this.sync();
+      return;
+    }
+
+    const seq = ++this.requestSeq;
+    this.state = { ...this.state, isLoading: true, error: null };
+    this.sync();
+
+    try {
+      const critique = await critiqueProposal(userId, this.buildCritiquePayload());
+      if (seq !== this.requestSeq) {
+        return;
+      }
+      this.state = { ...this.state, critique, isLoading: false, error: null };
+    } catch (error) {
+      if (seq !== this.requestSeq) {
+        return;
+      }
+      this.state = { ...this.state, isLoading: false, error: errorText(error) };
+    }
     this.sync();
   }
 
@@ -303,10 +419,120 @@ export class ProposalBuilder {
     };
   }
 
+  private buildCritiquePayload() {
+    return {
+      faId: this.state.faId.trim() || null,
+      clientId: this.state.client?.id ?? null,
+      clientName: this.state.client?.name ?? null,
+      accountIds: this.selectedOpenAccounts().map((account) => account.id),
+      riskId: this.state.risk?.id ?? null,
+      riskName: this.state.risk?.name ?? null,
+      modelId: this.state.model?.id ?? null,
+      currency: this.state.amountCurrency.trim() || null,
+      amount: this.amountNumber(),
+      note: this.state.noteText.trim() || null,
+    };
+  }
+
+  private async applyDraft(draft: ProposalDraftResponse, seq: number): Promise<void> {
+    const draftedFaId = (draft.faId ?? '').trim();
+    const faId = draftedFaId || this.state.faId.trim();
+    const currency = ((draft.currency ?? this.state.amountCurrency).trim() || 'USD').toUpperCase();
+    const amountText = draft.amount != null && Number.isFinite(draft.amount)
+      ? String(draft.amount)
+      : this.state.amountText;
+
+    this.state = {
+      ...this.state,
+      ...EMPTY_SELECTION,
+      faId,
+      amountCurrency: currency,
+      amountText,
+      noteText: this.state.noteText,
+      draftRationale: draft.rationale?.trim() || null,
+      isLoading: faId.length === 4,
+      error: null,
+    };
+    this.sync();
+
+    if (faId.length !== 4) {
+      this.state = { ...this.state, isLoading: false };
+      this.sync();
+      return;
+    }
+
+    try {
+      const clients = await fetchClients(faId);
+      if (seq !== this.requestSeq) {
+        return;
+      }
+
+      const client = matchClient(clients, draft.clientId, draft.clientName);
+      this.state = { ...this.state, clients, client, isLoading: client !== null, error: null };
+      this.sync();
+
+      if (!client) {
+        this.state = { ...this.state, isLoading: false };
+        this.sync();
+        return;
+      }
+
+      const [accounts, risks] = await Promise.all([
+        fetchAccounts(client),
+        fetchRisks(client),
+      ]);
+      if (seq !== this.requestSeq) {
+        return;
+      }
+
+      const selectedAccountIds = matchAccountIds(accounts, draft.accountIds);
+      const risk = matchRisk(risks, draft.riskId, draft.riskName);
+      this.state = {
+        ...this.state,
+        accounts,
+        risks,
+        selectedAccountIds,
+        risk,
+        isLoading: risk !== null,
+        error: null,
+      };
+      this.sync();
+
+      if (!risk) {
+        this.state = { ...this.state, isLoading: false };
+        this.sync();
+        return;
+      }
+
+      const models = await fetchModels(risk);
+      if (seq !== this.requestSeq) {
+        return;
+      }
+      const model = matchModel(models, draft.modelId);
+      this.state = { ...this.state, models, model, isLoading: false, error: null };
+    } catch (error) {
+      if (seq !== this.requestSeq) {
+        return;
+      }
+      this.state = { ...this.state, isLoading: false, error: errorText(error) };
+    }
+    this.sync();
+  }
+
   private renderShell(): void {
     this.root.innerHTML = `
       <h2>Proposal builder</h2>
       <p class="proposal-panel__hint">Create a proposal with this form. Chat stays open for questions.</p>
+      <div class="proposal-form__ai">
+        <label for="proposalNote">AI note</label>
+        <textarea id="proposalNote" name="note" maxlength="2000" placeholder="Draft $50k moderate proposal for FA01 Client One"></textarea>
+        <div class="proposal-form__ai-actions">
+          <button id="proposalFillAi" class="button" type="button">Fill form with AI</button>
+          <button id="proposalChallenge" class="button" type="button">Challenge this proposal</button>
+        </div>
+        <p id="proposalRationale" class="proposal-form__rationale"></p>
+        <div id="proposalCritique" class="proposal-form__critique"></div>
+      </div>
       <form id="proposalForm" class="proposal-form" novalidate>
         <label for="proposalFaId">FA ID</label>
         <input id="proposalFaId" name="faId" type="text" maxlength="4" autocomplete="off" />
@@ -349,6 +575,12 @@ export class ProposalBuilder {
       event.preventDefault();
       void this.submit();
     });
+    this.root.querySelector('#proposalFillAi')?.addEventListener('click', () => {
+      void this.fillFromNote();
+    });
+    this.root.querySelector('#proposalChallenge')?.addEventListener('click', () => {
+      void this.challengeProposal();
+    });
     this.formReady = true;
   }
 
@@ -358,6 +590,10 @@ export class ProposalBuilder {
       return;
     }
 
+    if (target.id === 'proposalNote' && target instanceof HTMLTextAreaElement && event.type === 'input') {
+      this.setNoteText(target.value);
+      return;
+    }
     if (target.id === 'proposalFaId' && target instanceof HTMLInputElement && event.type === 'input') {
       void this.setFaId(target.value);
       return;
@@ -390,6 +626,11 @@ export class ProposalBuilder {
   private sync(): void {
     if (!this.formReady) {
       return;
+    }
+
+    const note = this.root.querySelector<HTMLTextAreaElement>('#proposalNote');
+    if (note && document.activeElement !== note) {
+      note.value = this.state.noteText;
     }
 
     const faInput = this.requiredInput('#proposalFaId');
@@ -444,9 +685,29 @@ export class ProposalBuilder {
     const created = this.state.createdProposal;
     result.textContent = created ? `Proposal ${created.id} is ${created.status}.` : '';
 
+    const rationale = this.root.querySelector('#proposalRationale');
+    if (rationale) {
+      rationale.textContent = this.state.draftRationale ?? '';
+    }
+    const critique = this.root.querySelector('#proposalCritique');
+    if (critique) {
+      critique.textContent = formatCritique(this.state.critique);
+    }
+
     const submit = this.root.querySelector<HTMLButtonElement>('#proposalSubmit');
     if (submit) {
       submit.disabled = this.state.isLoading;
+    }
+    const fillAi = this.root.querySelector<HTMLButtonElement>('#proposalFillAi');
+    if (fillAi) {
+      fillAi.disabled = this.state.isLoading;
+    }
+    const challenge = this.root.querySelector<HTMLButtonElement>('#proposalChallenge');
+    if (challenge) {
+      challenge.disabled = this.state.isLoading;
+    }
+    if (note) {
+      note.disabled = this.state.isLoading;
     }
     this.requiredSelect('#proposalClient').disabled = this.state.isLoading || this.state.clients.length === 0;
     this.requiredSelect('#proposalRisk').disabled = this.state.isLoading || this.state.risks.length === 0;
@@ -519,4 +780,86 @@ function errorText(error: unknown): string {
     return error.message;
   }
   return 'Request failed.';
+}
+
+function matchClient(
+  clients: readonly ClientPayload[],
+  clientId: string | null | undefined,
+  clientName: string | null | undefined
+): ClientPayload | null {
+  const id = clientId?.trim();
+  if (id) {
+    const byId = clients.find((client) => client.id === id);
+    if (byId) {
+      return byId;
+    }
+  }
+  const name = clientName?.trim().toLowerCase();
+  if (!name) {
+    return null;
+  }
+  return clients.find((client) => client.name.trim().toLowerCase() === name) ?? null;
+}
+
+function matchAccountIds(
+  accounts: readonly AccountPayload[],
+  accountIds: readonly string[] | null | undefined
+): readonly string[] {
+  const open = accounts.filter((account) => isOpenAccount(account));
+  if (!accountIds || accountIds.length === 0) {
+    return open.map((account) => account.id);
+  }
+  const wanted = new Set(accountIds.map((id) => id.trim()).filter(Boolean));
+  const matched = open.filter((account) => wanted.has(account.id)).map((account) => account.id);
+  return matched.length > 0 ? matched : open.map((account) => account.id);
+}
+
+function matchRisk(
+  risks: readonly RiskPayload[],
+  riskId: string | null | undefined,
+  riskName: string | null | undefined
+): RiskPayload | null {
+  const id = riskId?.trim();
+  if (id) {
+    const byId = risks.find((risk) => risk.id === id);
+    if (byId) {
+      return byId;
+    }
+  }
+  const name = riskName?.trim().toLowerCase();
+  if (!name) {
+    return null;
+  }
+  return risks.find((risk) => risk.name.trim().toLowerCase() === name) ?? null;
+}
+
+function matchModel(
+  models: readonly ModelPayload[],
+  modelId: string | null | undefined
+): ModelPayload | null {
+  const id = modelId?.trim();
+  if (!id) {
+    return null;
+  }
+  return models.find((model) => model.id === id) ?? null;
+}
+
+function formatCritique(critique: ProposalCritiqueResponse | null): string {
+  if (!critique) {
+    return '';
+  }
+  const sections: string[] = [];
+  const strengths = critique.strengths?.filter(Boolean) ?? [];
+  const risks = critique.risks?.filter(Boolean) ?? [];
+  const questions = critique.clientQuestions?.filter(Boolean) ?? [];
+  if (strengths.length) {
+    sections.push(`Strengths:\n- ${strengths.join('\n- ')}`);
+  }
+  if (risks.length) {
+    sections.push(`Risks:\n- ${risks.join('\n- ')}`);
+  }
+  if (questions.length) {
+    sections.push(`Client questions:\n- ${questions.join('\n- ')}`);
+  }
+  return sections.join('\n\n');
 }

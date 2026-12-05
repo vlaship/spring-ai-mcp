@@ -223,6 +223,7 @@ describe('StateManager Unit Tests', () => {
       expect(state.pendingAssistantByChatId).toEqual({});
       expect(state.pendingAssistantIntervals).toEqual({});
       expect(state.pendingToolCallsByChatId).toEqual({});
+      expect(state.suggestionsByChatId).toEqual({});
     });
 
     it('should initialize draft history', () => {
@@ -230,6 +231,27 @@ describe('StateManager Unit Tests', () => {
       const state = stateManager.getState();
 
       expect(state.historyByChatId[DRAFT_CHAT_KEY]).toEqual([]);
+    });
+  });
+
+  describe('suggestions', () => {
+    it('sets, reads, and clears suggestions per chat', () => {
+      stateManager.setSuggestions('chat123', ['Validate suitability', 'Compare models']);
+      expect(stateManager.getSuggestions('chat123')).toEqual([
+        'Validate suitability',
+        'Compare models',
+      ]);
+
+      stateManager.setSuggestions('chat123', []);
+      expect(stateManager.getSuggestions('chat123')).toEqual([]);
+      expect(stateManager.getState().suggestionsByChatId).toEqual({});
+    });
+
+    it('moves suggestions when a draft chat becomes a real chat', () => {
+      stateManager.setSuggestions(DRAFT_CHAT_KEY, ['Explain for client']);
+      stateManager.ensureChatSelection('chat-real', DRAFT_CHAT_KEY);
+      expect(stateManager.getSuggestions('chat-real')).toEqual(['Explain for client']);
+      expect(stateManager.getSuggestions(DRAFT_CHAT_KEY)).toEqual([]);
     });
   });
 

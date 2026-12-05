@@ -111,7 +111,12 @@ export const generators = {
     isSending: primitiveGenerators.boolean(),
     isComposingNewChat: primitiveGenerators.boolean(),
     pendingAssistantByChatId: fc.dictionary(primitiveGenerators.chatId(), primitiveGenerators.messageId()),
-    pendingAssistantIntervals: fc.dictionary(primitiveGenerators.messageId(), fc.integer({ min: 1, max: 10000 }))
+    pendingAssistantIntervals: fc.dictionary(primitiveGenerators.messageId(), fc.integer({ min: 1, max: 10000 })),
+    pendingToolCallsByChatId: fc.constant({}),
+    suggestionsByChatId: fc.dictionary(
+      primitiveGenerators.chatId(),
+      fc.array(fc.string({ minLength: 1, maxLength: 80 }), { minLength: 0, maxLength: 3 })
+    )
   }) as fc.Arbitrary<AppState>,
 
   // DOM configuration generators
@@ -259,7 +264,9 @@ export const validGenerators = {
         pendingAssistantIntervals: fc.dictionary(
           primitiveGenerators.messageId(),
           fc.integer({ min: 1, max: 10000 })
-        )
+        ),
+        pendingToolCallsByChatId: fc.constant({}),
+        suggestionsByChatId: fc.constant({})
       });
     }) as fc.Arbitrary<AppState>;
   }
@@ -336,7 +343,9 @@ export const scenarioGenerators = {
     isSending: false,
     isComposingNewChat: false,
     pendingAssistantByChatId: {},
-    pendingAssistantIntervals: {}
+    pendingAssistantIntervals: {},
+    pendingToolCallsByChatId: {},
+    suggestionsByChatId: {}
   } as AppState),
 
   // Loading state scenarios

@@ -1,6 +1,7 @@
 package dev.vlaship.ai.proposal.assistant.service;
 
 import dev.vlaship.ai.proposal.assistant.dto.AnswerStreamEvent;
+import dev.vlaship.ai.proposal.assistant.dto.FollowUpSuggestions;
 import dev.vlaship.ai.proposal.assistant.dto.ToolCallDecisionRequest;
 import dev.vlaship.ai.proposal.assistant.dto.ToolCallDecisionsRequest;
 import dev.vlaship.ai.proposal.assistant.model.Chat;
@@ -53,6 +54,9 @@ class ChatAssistantServiceTest {
     @Mock(answer = Answers.RETURNS_DEEP_STUBS)
     private ChatClient summarizeClient;
 
+    @Mock(answer = Answers.RETURNS_DEEP_STUBS)
+    private ChatClient suggestClient;
+
     @Mock
     private ChatRepository chatRepository;
 
@@ -75,6 +79,7 @@ class ChatAssistantServiceTest {
         service = new ChatAssistantService(
                 proposalAssistantChatClient,
                 summarizeClient,
+                suggestClient,
                 chatRepository,
                 chatDirectoryService,
                 pendingToolConfirmationStore,
@@ -96,12 +101,23 @@ class ChatAssistantServiceTest {
                 .thenReturn(chatResponse);
         when(summarizeClient.prompt(anyString()).call().content())
                 .thenReturn("Moderate Portfolio Plan");
+        when(suggestClient.prompt().user(anyString()).call().entity(FollowUpSuggestions.class))
+                .thenReturn(new FollowUpSuggestions(List.of(
+                        "Validate suitability",
+                        "Compare models",
+                        "Explain for client"
+                )));
 
         var response = service.ask(userId, "Create a proposal for client", null);
 
         assertThat(response.chatId()).isEqualTo(chatId);
         assertThat(response.answer()).isEqualTo("Recommended Moderate Portfolio");
         assertThat(response.pendingToolCalls()).isNull();
+        assertThat(response.suggestions()).containsExactly(
+                "Validate suitability",
+                "Compare models",
+                "Explain for client"
+        );
         verify(chatRepository).save(savedChat.withTitle("Moderate Portfolio Plan"));
     }
 
@@ -216,6 +232,8 @@ class ChatAssistantServiceTest {
                         textResponse("Hello "),
                         textResponse("Advisor")
                 ));
+        when(suggestClient.prompt().user(anyString()).call().entity(FollowUpSuggestions.class))
+                .thenReturn(new FollowUpSuggestions(List.of("Validate suitability", "Compare models")));
 
         var events = service.askStream(userId, "Summarize portfolio", chatId).collectList().block();
 
@@ -227,6 +245,56 @@ class ChatAssistantServiceTest {
                 .containsExactly("", "Hello ", "Advisor", null);
         assertThat(events.getLast().answer()).isEqualTo("Hello Advisor");
         assertThat(events.getLast().pendingToolCalls()).isNull();
+        assertThat(events.getLast().suggestions()).containsExactly("Validate suitability", "Compare models");
+    }
+
+    @Test
+    void askOmitsSuggestionsWhenPendingToolCallsExist() {
+        var userId = UUID.randomUUID();
+        var chatId = UUID.randomUUID();
+        var savedChat = new Chat(chatId, userId, "Existing", Instant.now());
+        var toolCall = new AssistantMessage.ToolCall("call_1", "function", "createProposal", "{\"amount\":50000}");
+        var assistant = AssistantMessage.builder()
+                .content("")
+                .toolCalls(List.of(toolCall))
+                .build();
+        var chatResponse = ChatResponse.builder()
+                .generations(List.of(new Generation(assistant)))
+                .metadata(ChatResponseMetadata.builder()
+                        .metadata(Map.of(ToolCallDecisions.AWAITING_DECISION_METADATA_KEY, List.of("call_1")))
+                        .build())
+                .build();
+
+        when(chatDirectoryService.findChat(userId, chatId)).thenReturn(savedChat);
+        when(proposalAssistantChatClient.prompt().user(anyString())
+                .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any()).call().chatResponse())
+                .thenReturn(chatResponse);
+
+        var response = service.ask(userId, "Create the proposal", chatId);
+
+        assertThat(response.pendingToolCalls()).hasSize(1);
+        assertThat(response.suggestions()).isNull();
+        verify(suggestClient, org.mockito.Mockito.never()).prompt();
+    }
+
+    @Test
+    void askFailsSoftWhenSuggestClientThrows() {
+        var userId = UUID.randomUUID();
+        var chatId = UUID.randomUUID();
+        var savedChat = new Chat(chatId, userId, "Titled", Instant.now());
+        var chatResponse = textResponse("Recommended Moderate Portfolio");
+
+        when(chatDirectoryService.findChat(userId, chatId)).thenReturn(savedChat);
+        when(proposalAssistantChatClient.prompt().user(anyString())
+                .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any()).call().chatResponse())
+                .thenReturn(chatResponse);
+        when(suggestClient.prompt().user(anyString()).call().entity(FollowUpSuggestions.class))
+                .thenThrow(new RuntimeException("model down"));
+
+        var response = service.ask(userId, "Create a proposal for client", chatId);
+
+        assertThat(response.answer()).isEqualTo("Recommended Moderate Portfolio");
+        assertThat(response.suggestions()).isNull();
     }
 
     private static ChatResponse textResponse(String text) {
