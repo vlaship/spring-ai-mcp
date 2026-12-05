@@ -70,7 +70,7 @@ jobs:
         retention-days: 30
 
     - name: Upload Coverage to Codecov
-      uses: codecov/codecov-action@v5
+      uses: codecov/codecov-action@v7
       if: always()
       with:
         files: ui/coverage/lcov.info
