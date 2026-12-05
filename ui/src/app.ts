@@ -54,7 +54,8 @@ class App {
     this.elements.userSelect.addEventListener('change', async (event) => {
       const target = event.target as HTMLSelectElement;
       const userId = target.value || null;
-      
+
+      chatService.stopStreaming();
       stateManager.setSelectedUserId(userId);
       this.elements.newChatButton.disabled = !userId;
 
@@ -85,6 +86,7 @@ class App {
       const state = stateManager.getState();
       const chat = state.chats.find((c) => c.chatId === card.dataset.chatId);
       if (chat) {
+        chatService.stopStreaming();
         await this.selectExistingChat(chat);
       }
     });
@@ -104,6 +106,11 @@ class App {
     });
 
     this.elements.messageInput.addEventListener('input', () => {
+      this.updateComposerState();
+    });
+
+    this.elements.stopButton.addEventListener('click', () => {
+      chatService.stopStreaming();
       this.updateComposerState();
     });
   }
@@ -142,6 +149,7 @@ class App {
   }
 
   private resetChatPanel(): void {
+    chatService.stopStreaming();
     this.elements.chatPanelTitle.textContent = 'Select a user to get started';
     stateManager.setChatHistory(DRAFT_CHAT_KEY, []);
     stateManager.clearAllPendingAnimations();
@@ -246,6 +254,7 @@ class App {
 
       // Show user message and placeholder immediately (they're now in state)
       this.renderActiveChat();
+      this.updateComposerState();
 
       // Start animation for pending message
       const pendingState = stateManager.getState();
@@ -349,7 +358,9 @@ class App {
       this.elements.messageInput,
       this.elements.sendButton,
       canSend,
-      state.isSending
+      state.isSending,
+      this.elements.stopButton,
+      chatService.isStreaming()
     );
   }
 }

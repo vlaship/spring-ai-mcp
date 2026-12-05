@@ -133,7 +133,7 @@ describe('DOM Utilities Property-Based Tests', () => {
               fc.constantFrom(
                 'userselect', 'chatlist', 'chatcount', 'newchatbutton',
                 'chatpaneltitle', 'chathistory', 'messageform', 
-                'messageinput', 'sendbutton'
+                'messageinput', 'stopbutton', 'sendbutton'
               ),
               { nil: null }
             )
@@ -150,6 +150,7 @@ describe('DOM Utilities Property-Based Tests', () => {
               { id: 'chatHistory', tag: 'div' },
               { id: 'messageForm', tag: 'form' },
               { id: 'messageInput', tag: 'textarea' },
+              { id: 'stopMessage', tag: 'button' },
               { id: 'sendMessage', tag: 'button' }
             ];
 
@@ -172,6 +173,7 @@ describe('DOM Utilities Property-Based Tests', () => {
                 'chatHistory': 'chathistory',
                 'messageForm': 'messageform',
                 'messageInput': 'messageinput',
+                'stopMessage': 'stopbutton',
                 'sendMessage': 'sendbutton'
               };
               
@@ -388,9 +390,9 @@ describe('DOM Utilities Property-Based Tests', () => {
               fc.constantFrom(
                 'userSelect', 'chatList', 'chatCount', 'newChatButton',
                 'chatPanelTitle', 'chatHistory', 'messageForm', 
-                'messageInput', 'sendButton'
+                'messageInput', 'stopButton', 'sendButton'
               ),
-              { minLength: 1, maxLength: 9 }
+              { minLength: 1, maxLength: 10 }
             ),
             // Whether to include optional elements
             includeOptional: fc.boolean()
@@ -409,6 +411,7 @@ describe('DOM Utilities Property-Based Tests', () => {
               chatHistory: '<div id="chatHistory"></div>',
               messageForm: '<form id="messageForm"></form>',
               messageInput: '<textarea id="messageInput"></textarea>',
+              stopButton: '<button id="stopMessage"></button>',
               sendButton: '<button id="sendMessage"></button>'
             };
 

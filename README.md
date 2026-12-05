@@ -41,7 +41,7 @@ Advisors create proposals in two ways:
 
 1. **Confirmation card.** When chat pauses on `createProposal`, the UI shows the arguments and **Allow** / **Deny**. Those buttons call `POST /ask/decisions`.
 2. **Proposal builder.** A side panel loads clients, accounts, risks, and models from MCP REST and submits `POST /api/proposals`. Advisors can fill the form from a note (`POST /proposals/draft`) and challenge the draft (`POST /proposals/critique`).
-3. **Chat** stays available for questions and recommendations, with optional follow-up suggestion chips on completed answers.
+3. **Chat** stays available for questions and recommendations, with optional follow-up suggestion chips on completed answers. Streaming shows live MCP tool progress and a **Stop** button that aborts generation.
 
 Details for agents: [AGENTS.md – Proposal Creation UX](./AGENTS.md#proposal-creation-ux). Spec, plan, and feature backlog: [docs/roadmap.md](./docs/roadmap.md).
 
@@ -102,7 +102,7 @@ cd ui; npm ci; npm start
 | `GET /chats` | List chats for current user |
 | `GET /chats/{chatId}` | Get chat message history |
 | `GET /ask?question=...&chatId=...` | Send question to assistant; may return `pendingToolCalls` for `createProposal`, or `suggestions` on completed answers |
-| `GET /ask/stream?question=...&chatId=...` | Stream assistant response as NDJSON; final event may include `pendingToolCalls` or `suggestions` |
+| `GET /ask/stream?question=...&chatId=...` | Stream assistant response as NDJSON; may emit `toolEvent` progress; final event may include `pendingToolCalls` or `suggestions` |
 | `POST /ask/decisions` | Allow or deny paused tool calls (`ToolCallDecisionsRequest`) |
 | `POST /proposals/draft` | Structured builder draft from a free-text note (`ProposalDraftResponse`) |
 | `POST /proposals/critique` | Structured devil's-advocate critique (`ProposalCritiqueResponse`) |

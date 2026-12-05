@@ -24,6 +24,7 @@ export function getDOMElements(): DOMElements {
     messageForm: getRequiredElement<HTMLFormElement>(DOM_SELECTORS.messageForm),
     messageInput: getRequiredElement<HTMLTextAreaElement>(DOM_SELECTORS.messageInput),
     sendButton: getRequiredElement<HTMLButtonElement>(DOM_SELECTORS.sendButton),
+    stopButton: getRequiredElement<HTMLButtonElement>(DOM_SELECTORS.stopButton),
     themeToggleButton: getOptionalElement<HTMLButtonElement>(DOM_SELECTORS.themeToggleButton),
     themeToggleText: getOptionalElement<HTMLElement>(DOM_SELECTORS.themeToggleText),
     proposalBuilder: getOptionalElement<HTMLElement>(DOM_SELECTORS.proposalBuilder),

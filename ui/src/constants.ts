@@ -18,6 +18,7 @@ export const DOM_SELECTORS = {
   messageForm: '#messageForm',
   messageInput: '#messageInput',
   sendButton: '#sendMessage',
+  stopButton: '#stopMessage',
   themeToggleButton: '#themeToggle',
   themeToggleText: '#themeToggleText',
   proposalBuilder: '#proposalBuilder'

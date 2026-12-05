@@ -550,6 +550,17 @@ body.theme-dark .theme-toggle__icon--auto {
 .message-form__actions {
     display: flex;
     justify-content: flex-end;
+    gap: 8px;
+}
+
+.button--secondary {
+    background: transparent;
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+}
+
+.button--secondary:disabled {
+    opacity: 0.5;
 }
 
 .sr-only {

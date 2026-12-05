@@ -230,20 +230,25 @@ describe('UI Components Property Tests', () => {
         (canSend: boolean, isSending: boolean, inputValue: string) => {
           const messageInput = document.createElement('textarea') as HTMLTextAreaElement;
           const sendButton = document.createElement('button') as HTMLButtonElement;
+          const stopButton = document.createElement('button') as HTMLButtonElement;
           messageInput.value = inputValue;
           
           document.body.appendChild(messageInput);
           document.body.appendChild(sendButton);
+          document.body.appendChild(stopButton);
           
-          // Should not throw
-          uiComponents.updateComposerState(messageInput, sendButton, canSend, isSending);
+          // Should not throw (isStreaming drives Stop visibility, not bare isSending)
+          uiComponents.updateComposerState(messageInput, sendButton, canSend, isSending, stopButton, isSending);
           
           // Should update element states appropriately
           const hasText = Boolean(inputValue.trim());
           const expectedEnabled = canSend && hasText && !isSending;
           
           return messageInput.disabled === (!canSend || isSending) &&
-                 sendButton.disabled === !expectedEnabled;
+                 sendButton.disabled === !expectedEnabled &&
+                 sendButton.hidden === isSending &&
+                 stopButton.hidden === !isSending &&
+                 stopButton.disabled === !isSending;
         }
       ),
       { numRuns: 100 }

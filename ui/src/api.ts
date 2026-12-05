@@ -82,6 +82,15 @@ export interface StreamAssistantOptions {
   readonly question: string;
   readonly userId: string;
   readonly chatId?: string;
+  readonly signal?: AbortSignal;
+}
+
+export function isAbortError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return false;
+  }
+  const name = 'name' in error ? String((error as { name?: unknown }).name) : '';
+  return name === 'AbortError';
 }
 
 export async function postToolCallDecisions(
@@ -126,7 +135,7 @@ export async function critiqueProposal(
 export async function* streamAssistantResponse(
   options: StreamAssistantOptions
 ): AsyncGenerator<StreamEvent, void, unknown> {
-  const { question, userId, chatId } = options;
+  const { question, userId, chatId, signal } = options;
   
   const params = new URLSearchParams({ question });
   if (chatId) {
@@ -138,6 +147,7 @@ export async function* streamAssistantResponse(
       Accept: 'application/x-ndjson',
       'X-User-Id': userId,
     },
+    ...(signal ? { signal } : {}),
   });
 
   if (!response.ok) {

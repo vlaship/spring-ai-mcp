@@ -89,6 +89,7 @@ export const domUtils = {
           <div id="chat-history"></div>
           <form id="message-form">
             <textarea id="message-input" placeholder="Type your message..."></textarea>
+            <button id="stop-button" type="button" hidden disabled>Stop</button>
             <button id="send-button" type="submit">Send</button>
           </form>
         </div>
@@ -116,6 +117,7 @@ export const domUtils = {
       messageForm: document.getElementById('message-form') as HTMLFormElement,
       messageInput: document.getElementById('message-input') as HTMLTextAreaElement,
       sendButton: document.getElementById('send-button') as HTMLButtonElement,
+      stopButton: document.getElementById('stop-button') as HTMLButtonElement,
       themeToggleButton: document.getElementById('theme-toggle-button') as HTMLButtonElement,
       themeToggleText: document.getElementById('theme-toggle-text') as HTMLElement,
       proposalBuilder: document.getElementById('proposalBuilder')

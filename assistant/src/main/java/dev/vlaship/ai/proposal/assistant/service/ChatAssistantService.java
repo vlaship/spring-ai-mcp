@@ -1,12 +1,15 @@
 package dev.vlaship.ai.proposal.assistant.service;
 
 import dev.vlaship.ai.proposal.assistant.AssistantConstants;
+import dev.vlaship.ai.proposal.assistant.config.ToolEventBridge;
+import dev.vlaship.ai.proposal.assistant.config.ToolIterationLoggingAdvisor;
 import dev.vlaship.ai.proposal.assistant.dto.AnswerResponse;
 import dev.vlaship.ai.proposal.assistant.dto.AnswerStreamEvent;
 import dev.vlaship.ai.proposal.assistant.dto.FollowUpSuggestions;
 import dev.vlaship.ai.proposal.assistant.dto.PendingToolCallResponse;
 import dev.vlaship.ai.proposal.assistant.dto.ToolCallDecisionRequest;
 import dev.vlaship.ai.proposal.assistant.dto.ToolCallDecisionsRequest;
+import dev.vlaship.ai.proposal.assistant.dto.ToolStreamEvent;
 import dev.vlaship.ai.proposal.assistant.model.Chat;
 import dev.vlaship.ai.proposal.assistant.repository.ChatRepository;
 
@@ -37,6 +40,7 @@ import java.util.UUID;
 
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Sinks;
 
 @Slf4j
 @Service
@@ -148,11 +152,17 @@ public class ChatAssistantService {
         var resolvedChatId = Objects.requireNonNull(resolvedChat.chatId());
         var builder = new StringBuilder();
         var lastResponse = new java.util.concurrent.atomic.AtomicReference<ChatResponse>();
+        // Unicast buffers emissions until the merge subscriber attaches (avoids multicast drops).
+        Sinks.Many<ToolStreamEvent> toolSink = Sinks.many().unicast().onBackpressureBuffer();
+        var toolBridge = new ToolEventBridge(toolSink);
 
         var stream = proposalAssistantChatClient
                 .prompt()
                 .user(sanitizedQuestion)
-                .advisors(SessionAdvisors.session(resolvedChatId.toString()))
+                .advisors(spec -> {
+                    SessionAdvisors.session(resolvedChatId.toString()).accept(spec);
+                    spec.param(ToolIterationLoggingAdvisor.TOOL_EVENT_BRIDGE_KEY, toolBridge);
+                })
                 .stream()
                 .chatResponse();
 
@@ -170,7 +180,15 @@ public class ChatAssistantService {
                     }
                     builder.append(text);
                     return AnswerStreamEvent.delta(resolvedChatId, text);
-                });
+                })
+                .doOnComplete(toolBridge::complete)
+                .doOnCancel(toolBridge::completeAbruptly)
+                .doOnError(error -> toolBridge.completeAbruptly());
+
+        var toolEvents = toolSink.asFlux()
+                .map(event -> AnswerStreamEvent.tool(resolvedChatId, event));
+
+        var live = Flux.merge(deltas, toolEvents);
 
         var completion = Mono.fromCallable(() -> {
             var chatResponse = lastResponse.get();
@@ -190,7 +208,7 @@ public class ChatAssistantService {
         return Flux
                 .concat(
                         Mono.just(AnswerStreamEvent.delta(resolvedChatId, "")),
-                        deltas,
+                        live,
                         completion
                 )
                 .onErrorResume(ex -> {

@@ -18,6 +18,37 @@ function mount(): { history: HTMLElement; ui: ReturnType<typeof createUIComponen
   };
 }
 
+describe('composer Stop visibility', () => {
+  it('shows Stop only while streaming, not while merely busy', () => {
+    const ui = createUIComponents(
+      document.createElement('div'),
+      document.createElement('div'),
+      document.createElement('div')
+    );
+    const messageInput = document.createElement('textarea');
+    const sendButton = document.createElement('button');
+    const stopButton = document.createElement('button');
+    messageInput.value = 'hello';
+    document.body.append(messageInput, sendButton, stopButton);
+
+    ui.updateComposerState(messageInput, sendButton, true, true, stopButton, true);
+    expect(stopButton.hidden).toBe(false);
+    expect(stopButton.disabled).toBe(false);
+    expect(sendButton.hidden).toBe(true);
+
+    ui.updateComposerState(messageInput, sendButton, true, true, stopButton, false);
+    expect(stopButton.hidden).toBe(true);
+    expect(stopButton.disabled).toBe(true);
+    expect(sendButton.hidden).toBe(false);
+    expect(sendButton.disabled).toBe(true);
+
+    ui.updateComposerState(messageInput, sendButton, true, false, stopButton, false);
+    expect(stopButton.hidden).toBe(true);
+    expect(sendButton.hidden).toBe(false);
+    expect(sendButton.disabled).toBe(false);
+  });
+});
+
 describe('confirmation card', () => {
   it('renders the card after messages and sends one decision for Allow or Deny', () => {
     const { history, ui } = mount();

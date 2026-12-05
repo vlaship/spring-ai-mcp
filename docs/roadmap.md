@@ -11,7 +11,7 @@ This file holds all plans for the assistant:
 
 ## Part 1. Spring AI and MCP feature backlog
 
-**Status:** P00 and P01 are `DONE`. P02–P09 are an idea backlog.  
+**Status:** P00–P02 are `DONE`. P03–P09 are an idea backlog.  
 **Scope:** Pet project to explore **Spring Boot 4.2**, **Spring AI 2.1**, and **MCP (Streamable HTTP)**.
 
 ### Pet-project principles (no overengineering)
@@ -43,7 +43,7 @@ This file holds all plans for the assistant:
 | --- | --- | --- | --- | --- | --- |
 | 0 | P00 | Proposal creation UX (confirmation card + builder) | Human-in-the-loop `ToolCallDecisions` + MCP REST | DONE | M |
 | 1 | P01 | Structured output and AI auto-drafting | `ChatClient.entity()`, `BeanOutputConverter`, JSON Schema | DONE | S |
-| 1 | P02 | Agent transparency and stream UX | Custom `StreamAdvisor`, NDJSON tool events, stream cancel | IDEA | S |
+| 1 | P02 | Agent transparency and stream UX | Custom `StreamAdvisor`, NDJSON tool events, stream cancel | DONE | S |
 | 2 | P03 | PostgreSQL persistence, validation, Text-to-SQL, and guardrails | `mcp-server` JDBC + `@McpTool` rules + `queryData` + `SafeGuardAdvisor` | IDEA | M |
 | 2 | P04 | Modular RAG and inline citations | `RetrievalAugmentationAdvisor`, `RewriteQueryTransformer`, `Filter.Expression` | IDEA | M |
 | 3 | P05 | Full MCP protocol showcase | `@McpResource`, `@McpPrompt` UI, `@McpComplete`, `@McpSampling`, `@McpElicitation` | IDEA | M |
@@ -538,3 +538,84 @@ Advisors still type free-form notes and chat answers. Practice Spring AI structu
 
 **Files:**
 - Modify: `AGENTS.md`, `README.md`, `docs/roadmap.md` (status `DONE` after review LGTM)
+
+---
+
+### P02. Agent transparency and stream UX
+
+#### P02 spec
+
+**Date:** 2026-12-05  
+**Status:** DONE
+
+##### Intent
+
+Advisors cannot see which MCP tools the agent calls during `/ask/stream`, and they cannot stop a long generation. Practice a custom `StreamAdvisor` side-channel plus browser `AbortController` cancellation of the Reactor `Flux`.
+
+##### Goals
+
+- Emit live tool step events on `/ask/stream` (`toolEvent`: `started` / `finished`, tool name, optional duration ms).
+- Show progress text in the streaming chat bubble ("Calling `getAccountsByClient`…").
+- Add a **Stop** button that aborts the NDJSON fetch and cancels the backend stream.
+
+##### Non-goals
+
+- Change MCP tool signatures or the createProposal confirmation policy.
+- Persist tool step events in PostgreSQL.
+- Emit tool events on synchronous `/ask` or `/ask/decisions`.
+- Show progress for tools that pause for confirmation (those stay on the confirmation card).
+
+##### Constraints
+
+- Spring AI 2.1 filters tool-call chunks out of the outer stream (`streamToolCallResponses` removed). Use an inside-loop advisor + side-channel sink; do not drive the tool loop manually.
+- Keep `/ask`, `/ask/stream`, `/ask/decisions`, and MCP `/api/*` green.
+- UI keeps Vitest coverage gates (90% global; 95% on `src/state.ts` and `src/chat-service.ts`).
+- Follow ASD-STE100 / УТР in docs; do not add `Co-authored-by` trailers.
+
+##### Design
+
+1. **AI-0201 Tool events** – Enhance `ToolIterationLoggingAdvisor` (order inside `ToolCallingAdvisor`). When a request context holds a `Sinks.Many<ToolStreamEvent>`, emit `started` for each tool name on a model response with tool calls that are not awaiting confirmation; emit `finished` with duration when the next loop iteration begins (tools have run) or the loop ends. `ChatAssistantService.askStream` creates the sink, passes it via `.advisors(spec -> spec.param(...))`, and merges sink events into the NDJSON `Flux` as `AnswerStreamEvent.toolEvent`. UI updates the streaming placeholder text.
+2. **AI-0202 Stream abort** – Composer shows **Stop** while `isSending`. Click creates/`abort()` on `AbortController` passed to `fetch` for `/ask/stream`. Client disconnect cancels the WebFlux `Flux`. On abort: keep any non-blank streamed text as the assistant message; do not treat `AbortError` as a hard failure.
+
+---
+
+#### P02 implementation plan
+
+> **Workspace skills:** `.agents/skills/ui-test-suite/SKILL.md` for UI tests; keep assistant tests under `assistant/src/test`.
+
+**Architecture:** Extend `AnswerStreamEvent` + `ToolIterationLoggingAdvisor` + `ChatAssistantService.askStream` for tool progress. Extend `ui/src/api.ts`, `chat-service.ts`, `app.ts`, `ui-components.ts`, and HTML shells for Stop + live tool status.
+
+##### Global Constraints
+
+- Do not enable tool events when `ToolCallDecisions.awaitingDecision` is non-empty (confirmation path).
+- Do not wipe an open confirmation card when stopping a stream.
+- Keep `cd assistant; mvn clean test` and `cd ui; npm run type-check; npm run build:all; npm run test:ci` green.
+
+##### Review Focus
+
+- Tool events interleave with text deltas before the final `done` event.
+- Abort keeps partial streamed text and clears `isSending`.
+- Advisor remains a no-op when the sink param is absent (sync `/ask` path).
+
+###### Task 1: Tool stream DTO and advisor side-channel
+
+**Files:**
+- Create: `ToolStreamEvent.java`
+- Modify: `AnswerStreamEvent.java`, `ToolIterationLoggingAdvisor.java`, `ToolIterationLoggingAdvisorTest.java`
+
+###### Task 2: Merge tool events in `askStream`
+
+**Files:**
+- Modify: `ChatAssistantService.java`, `ChatAssistantServiceTest.java`
+
+###### Task 3: UI tool progress + Stop / AbortController
+
+**Files:**
+- Modify: `types.ts`, `api.ts`, `chat-service.ts`, `state.ts` (if needed), `ui-components.ts`, `app.ts`, `dom.ts`, `constants.ts`, `styles.css`
+- Modify both HTML shells: `ui/index.html`, `ui/src/index.html`
+- Modify/create tests under `ui/tests/`
+
+###### Task 4: Docs
+
+**Files:**
+- Modify: `AGENTS.md`, `README.md`, `docs/roadmap.md` (status `DONE` after Round 2 review LGTM)

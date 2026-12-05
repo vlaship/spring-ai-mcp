@@ -1,15 +1,19 @@
 package dev.vlaship.ai.proposal.assistant.service;
 
+import dev.vlaship.ai.proposal.assistant.config.ToolEventBridge;
+import dev.vlaship.ai.proposal.assistant.config.ToolIterationLoggingAdvisor;
 import dev.vlaship.ai.proposal.assistant.dto.AnswerStreamEvent;
 import dev.vlaship.ai.proposal.assistant.dto.FollowUpSuggestions;
 import dev.vlaship.ai.proposal.assistant.dto.ToolCallDecisionRequest;
 import dev.vlaship.ai.proposal.assistant.dto.ToolCallDecisionsRequest;
+import dev.vlaship.ai.proposal.assistant.dto.ToolStreamEvent;
 import dev.vlaship.ai.proposal.assistant.model.Chat;
 import dev.vlaship.ai.proposal.assistant.repository.ChatRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Answers;
+import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -30,11 +34,13 @@ import org.springframework.ai.tool.ToolCallback;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -42,6 +48,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -295,6 +304,98 @@ class ChatAssistantServiceTest {
 
         assertThat(response.answer()).isEqualTo("Recommended Moderate Portfolio");
         assertThat(response.suggestions()).isNull();
+    }
+
+    @Test
+    void askStreamPassesToolEventBridgeAndInterleavesToolEvents() {
+        var userId = UUID.randomUUID();
+        var chatId = UUID.randomUUID();
+        var existingChat = new Chat(chatId, userId, "Existing Proposal", Instant.now());
+        AtomicReference<ToolEventBridge> bridgeRef = new AtomicReference<>();
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Consumer<ChatClient.AdvisorSpec>> advisorsCaptor =
+                ArgumentCaptor.forClass(Consumer.class);
+
+        when(chatDirectoryService.findChat(userId, chatId)).thenReturn(existingChat);
+        when(proposalAssistantChatClient.prompt().user(anyString())
+                .advisors(advisorsCaptor.capture())
+                .stream()
+                .chatResponse())
+                .thenAnswer(invocation -> {
+                    var spec = mock(ChatClient.AdvisorSpec.class, Answers.RETURNS_DEEP_STUBS);
+                    doAnswer(paramInvocation -> {
+                        if (ToolIterationLoggingAdvisor.TOOL_EVENT_BRIDGE_KEY.equals(paramInvocation.getArgument(0))) {
+                            bridgeRef.set(paramInvocation.getArgument(1));
+                        }
+                        return spec;
+                    }).when(spec).param(anyString(), any());
+                    advisorsCaptor.getValue().accept(spec);
+
+                    return Flux.<ChatResponse>create(emitter -> {
+                        var bridge = bridgeRef.get();
+                        assertThat(bridge).isNotNull();
+                        bridge.startTools(List.of("getAccountsByClient"));
+                        emitter.next(textResponse("Hello "));
+                        bridge.onIterationStart();
+                        emitter.next(textResponse("Advisor"));
+                        emitter.complete();
+                    });
+                });
+        when(suggestClient.prompt().user(anyString()).call().entity(FollowUpSuggestions.class))
+                .thenReturn(new FollowUpSuggestions(List.of("Next step")));
+
+        var events = service.askStream(userId, "List accounts", chatId).collectList().block();
+
+        assertThat(bridgeRef.get()).isInstanceOf(ToolEventBridge.class);
+        assertThat(events).isNotNull();
+        assertThat(events.stream().anyMatch(e -> e.toolEvent() != null
+                && ToolStreamEvent.PHASE_STARTED.equals(e.toolEvent().phase()))).isTrue();
+        assertThat(events.stream().anyMatch(e -> e.toolEvent() != null
+                && ToolStreamEvent.PHASE_FINISHED.equals(e.toolEvent().phase()))).isTrue();
+        assertThat(events.stream().filter(e -> e.delta() != null && !e.delta().isEmpty())
+                .map(AnswerStreamEvent::delta))
+                .containsExactly("Hello ", "Advisor");
+        assertThat(events.getLast().done()).isTrue();
+        assertThat(events.getLast().answer()).isEqualTo("Hello Advisor");
+    }
+
+    @Test
+    void askStreamCompletesOnUpstreamErrorWithoutHanging() {
+        var userId = UUID.randomUUID();
+        var chatId = UUID.randomUUID();
+        var existingChat = new Chat(chatId, userId, "Existing", Instant.now());
+
+        when(chatDirectoryService.findChat(userId, chatId)).thenReturn(existingChat);
+        when(proposalAssistantChatClient.prompt().user(anyString())
+                .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any()).stream().chatResponse())
+                .thenReturn(Flux.error(new RuntimeException("upstream down")));
+
+        var events = service.askStream(userId, "Hello", chatId)
+                .collectList()
+                .block(Duration.ofSeconds(5));
+
+        assertThat(events).isNotNull();
+        assertThat(events.getLast().done()).isTrue();
+        assertThat(events.getLast().error()).contains("upstream down");
+        verify(suggestClient, never()).prompt();
+    }
+
+    @Test
+    void askStreamCancelDoesNotFinalizeAnswer() {
+        var userId = UUID.randomUUID();
+        var chatId = UUID.randomUUID();
+        var existingChat = new Chat(chatId, userId, "Existing", Instant.now());
+
+        when(chatDirectoryService.findChat(userId, chatId)).thenReturn(existingChat);
+        when(proposalAssistantChatClient.prompt().user(anyString())
+                .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any()).stream().chatResponse())
+                .thenReturn(Flux.just(textResponse("Partial")).concatWith(Flux.never()));
+
+        var disposable = service.askStream(userId, "Hello", chatId).subscribe();
+        disposable.dispose();
+
+        verify(suggestClient, never()).prompt();
     }
 
     private static ChatResponse textResponse(String text) {
