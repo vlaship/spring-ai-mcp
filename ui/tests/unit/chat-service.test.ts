@@ -266,7 +266,8 @@ describe('ChatService Unit Tests', () => {
       expect(mockStreamAssistantResponse).toHaveBeenCalledWith({
         question,
         userId: 'user1',
-        chatId: 'chat1'
+        chatId: 'chat1',
+        signal: expect.any(AbortSignal),
       });
       
       expect(onDelta).toHaveBeenCalledWith('Great ');
@@ -300,7 +301,8 @@ describe('ChatService Unit Tests', () => {
       
       expect(mockStreamAssistantResponse).toHaveBeenCalledWith({
         question,
-        userId: 'user1'
+        userId: 'user1',
+        signal: expect.any(AbortSignal),
       });
       
       expect(onComplete).toHaveBeenCalledWith(newChatId, 'Hello! How can I help you today?');
@@ -407,10 +409,132 @@ describe('ChatService Unit Tests', () => {
       
       await chatService.sendMessage('test', onDelta);
       
-      // onDelta is called for each delta event (empty string and 'Hello')
-      expect(onDelta).toHaveBeenCalledTimes(2);
-      expect(onDelta).toHaveBeenNthCalledWith(1, ''); // First call with empty aggregated answer
-      expect(onDelta).toHaveBeenNthCalledWith(2, 'Hello'); // Second call with 'Hello'
+      // Empty deltas are ignored so tool-progress text is not wiped
+      expect(onDelta).toHaveBeenCalledTimes(1);
+      expect(onDelta).toHaveBeenCalledWith('Hello');
+    });
+
+    it('should show tool progress events in the streaming placeholder', async () => {
+      mockStreamAssistantResponse.mockImplementation(async function* () {
+        yield {
+          chatId: 'chat1',
+          done: false,
+          toolEvent: { phase: 'started', name: 'getAccountsByClient' },
+        };
+        yield {
+          chatId: 'chat1',
+          done: false,
+          toolEvent: { phase: 'finished', name: 'getAccountsByClient', durationMs: 12 },
+        };
+        yield { chatId: 'chat1', delta: 'Here are the accounts.', done: false };
+        yield { chatId: 'chat1', done: true, answer: 'Here are the accounts.' };
+      });
+
+      const onDelta = vi.fn();
+      await chatService.sendMessage('List accounts', onDelta);
+
+      expect(onDelta).toHaveBeenCalledWith('Calling `getAccountsByClient`…');
+      expect(onDelta).toHaveBeenCalledWith('Finished `getAccountsByClient` (12 ms)');
+      expect(onDelta).toHaveBeenCalledWith('Here are the accounts.');
+    });
+
+    it('returns false from stopStreaming when idle', () => {
+      expect(chatService.stopStreaming()).toBe(false);
+      expect(chatService.isStreaming()).toBe(false);
+    });
+
+    it('clears the placeholder and notes Generation stopped on pre-delta abort', async () => {
+      let resolveGate: (() => void) | undefined;
+      const gate = new Promise<void>((resolve) => {
+        resolveGate = resolve;
+      });
+
+      mockStreamAssistantResponse.mockImplementation(async function* (options) {
+        await gate;
+        if (options.signal?.aborted) {
+          const error = new Error('aborted');
+          error.name = 'AbortError';
+          throw error;
+        }
+        yield { chatId: 'chat1', done: true, answer: 'late' };
+      });
+
+      const sendPromise = chatService.sendMessage('Stop early');
+      await vi.waitFor(() => expect(chatService.isStreaming()).toBe(true));
+      expect(chatService.stopStreaming()).toBe(true);
+      resolveGate?.();
+      await sendPromise;
+
+      const history = stateManager.getHistory('chat1');
+      expect(history.some((m) => m.role === 'system' && m.content === 'Generation stopped.')).toBe(true);
+      expect(history.some((m) => m.role === 'assistant')).toBe(false);
+      expect(stateManager.getState().isSending).toBe(false);
+      expect(chatService.isStreaming()).toBe(false);
+    });
+
+    it('does not clear an open confirmation card when a stream is aborted', async () => {
+      const pending = [{
+        key: 'call-1',
+        name: 'createProposal',
+        arguments: '{}',
+        requiresConfirmation: true,
+      }];
+      stateManager.setPendingToolCalls('chat1', pending);
+
+      let resolveGate: (() => void) | undefined;
+      const gate = new Promise<void>((resolve) => {
+        resolveGate = resolve;
+      });
+      mockStreamAssistantResponse.mockImplementation(async function* (options) {
+        yield { chatId: 'chat1', delta: 'Partial', done: false };
+        await gate;
+        if (options.signal?.aborted) {
+          const error = new Error('aborted');
+          error.name = 'AbortError';
+          throw error;
+        }
+      });
+
+      const sendPromise = chatService.sendMessage('Interrupt');
+      await vi.waitFor(() => expect(chatService.isStreaming()).toBe(true));
+      chatService.stopStreaming();
+      resolveGate?.();
+      await sendPromise;
+
+      expect(stateManager.getPendingToolCalls('chat1')).toEqual(pending);
+    });
+
+    it('should keep partial text when the stream is aborted', async () => {
+      let resolveGate: (() => void) | undefined;
+      const gate = new Promise<void>((resolve) => {
+        resolveGate = resolve;
+      });
+
+      mockStreamAssistantResponse.mockImplementation(async function* (options) {
+        yield { chatId: 'chat1', delta: 'Partial answer', done: false };
+        await gate;
+        if (options.signal?.aborted) {
+          const error = new Error('aborted');
+          error.name = 'AbortError';
+          throw error;
+        }
+        yield { chatId: 'chat1', done: true, answer: 'Partial answer complete' };
+      });
+
+      const onComplete = vi.fn();
+      const sendPromise = chatService.sendMessage('Long question', undefined, onComplete);
+      await vi.waitFor(() => {
+        expect(stateManager.getHistory('chat1').some((m) => m.content.includes('Partial'))).toBe(true);
+      });
+      expect(chatService.stopStreaming()).toBe(true);
+      resolveGate?.();
+      await sendPromise;
+
+      expect(onComplete).toHaveBeenCalledWith('chat1', 'Partial answer');
+      expect(stateManager.getState().isSending).toBe(false);
+      const history = stateManager.getHistory('chat1');
+      expect(history.some((m) => m.role === 'assistant' && m.content === 'Partial answer')).toBe(true);
+      expect(history.some((m) => m.role === 'system' && m.content.includes('Failed'))).toBe(false);
     });
 
     it('should handle various answer and chatId combinations in completion', async () => {

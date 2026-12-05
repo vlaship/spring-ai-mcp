@@ -282,13 +282,22 @@ export class UIComponents {
     messageInput: HTMLTextAreaElement,
     sendButton: HTMLButtonElement,
     canSend: boolean,
-    isSending: boolean
+    isSending: boolean,
+    stopButton?: HTMLButtonElement | null,
+    isStreaming = false
   ): void {
     const hasText = Boolean(messageInput.value.trim());
     const enabled = canSend && hasText && !isSending;
     
     messageInput.disabled = !canSend || isSending;
     sendButton.disabled = !enabled;
+    // Hide Send only while an AbortController stream is active (not during decideToolCalls).
+    sendButton.hidden = isStreaming;
+
+    if (stopButton) {
+      stopButton.hidden = !isStreaming;
+      stopButton.disabled = !isStreaming;
+    }
   }
 }
 

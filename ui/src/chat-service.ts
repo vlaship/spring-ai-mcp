@@ -1,10 +1,12 @@
-import type { Message, PendingToolCall, ToolCallDecisionInput } from './types.js';
-import { ApiError, fetchUsers, fetchChats, fetchChatHistory, postToolCallDecisions, streamAssistantResponse } from './api.js';
+import type { Message, PendingToolCall, ToolCallDecisionInput, ToolStreamEvent } from './types.js';
+import { ApiError, fetchUsers, fetchChats, fetchChatHistory, isAbortError, postToolCallDecisions, streamAssistantResponse } from './api.js';
 import { stateManager } from './state.js';
 import { normalizeRole } from './utils.js';
 import { DRAFT_CHAT_KEY } from './constants.js';
 
 export class ChatService {
+  private activeAbort: AbortController | null = null;
+
   async loadUsers(): Promise<void> {
     try {
       const users = await fetchUsers();
@@ -43,6 +45,18 @@ export class ChatService {
     }
   }
 
+  stopStreaming(): boolean {
+    if (!this.activeAbort) {
+      return false;
+    }
+    this.activeAbort.abort();
+    return true;
+  }
+
+  isStreaming(): boolean {
+    return this.activeAbort !== null;
+  }
+
   async sendMessage(
     question: string,
     onDelta?: (content: string) => void,
@@ -62,6 +76,9 @@ export class ChatService {
     stateManager.clearSuggestions(historyKey);
     
     stateManager.setIsSending(true);
+
+    const abortController = new AbortController();
+    this.activeAbort = abortController;
     
     let aggregatedAnswer = '';
     let currentHistoryKey = historyKey;
@@ -71,6 +88,7 @@ export class ChatService {
         question,
         userId: state.selectedUserId,
         ...(state.selectedChatId && { chatId: state.selectedChatId }),
+        signal: abortController.signal,
       });
 
       for await (const event of stream) {
@@ -84,10 +102,14 @@ export class ChatService {
           currentHistoryKey = stateManager.ensureChatSelection(chatId, currentHistoryKey);
         }
 
-        if (typeof delta === 'string') {
-          if (delta.length > 0) {
-            aggregatedAnswer += delta;
-          }
+        if (event.toolEvent) {
+          const statusText = formatToolProgress(event.toolEvent, aggregatedAnswer);
+          stateManager.updateAssistantPlaceholderContent(currentHistoryKey, statusText);
+          onDelta?.(statusText);
+        }
+
+        if (typeof delta === 'string' && delta.length > 0) {
+          aggregatedAnswer += delta;
           stateManager.updateAssistantPlaceholderContent(currentHistoryKey, aggregatedAnswer);
           onDelta?.(aggregatedAnswer);
         }
@@ -113,6 +135,19 @@ export class ChatService {
         }
       }
     } catch (error) {
+      if (isAbortError(error) || abortController.signal.aborted) {
+        const resolvedChatId = stateManager.getState().selectedChatId ?? currentHistoryKey;
+        if (aggregatedAnswer.trim().length > 0) {
+          stateManager.resolveAssistantPlaceholder(currentHistoryKey, aggregatedAnswer);
+        } else {
+          stateManager.clearAssistantPlaceholder(currentHistoryKey);
+          stateManager.addMessageToHistory('system', 'Generation stopped.', currentHistoryKey);
+        }
+        stateManager.setIsSending(false);
+        onComplete?.(resolvedChatId, aggregatedAnswer);
+        return;
+      }
+
       console.error('Stream error:', error);
       stateManager.clearAssistantPlaceholder(currentHistoryKey);
       
@@ -123,11 +158,15 @@ export class ChatService {
       stateManager.addMessageToHistory('system', `Failed to send message: ${errorMessage}`, currentHistoryKey);
       throw error;
     } finally {
+      if (this.activeAbort === abortController) {
+        this.activeAbort = null;
+      }
       stateManager.setIsSending(false);
     }
   }
 
   beginNewChatSession(): void {
+    this.stopStreaming();
     const state = stateManager.getState();
     
     if (!state.selectedUserId) {
@@ -250,4 +289,14 @@ function toToolCallDecision(
     return { key: call.key, allow };
   }
   return { key: call.key, allow, message };
+}
+
+function formatToolProgress(toolEvent: ToolStreamEvent, aggregatedAnswer: string): string {
+  const prefix = aggregatedAnswer.trim().length > 0 ? `${aggregatedAnswer}\n\n` : '';
+  if (toolEvent.phase === 'finished') {
+    const duration =
+      typeof toolEvent.durationMs === 'number' ? ` (${toolEvent.durationMs} ms)` : '';
+    return `${prefix}Finished \`${toolEvent.name}\`${duration}`;
+  }
+  return `${prefix}Calling \`${toolEvent.name}\`…`;
 }

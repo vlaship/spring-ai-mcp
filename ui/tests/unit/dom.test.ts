@@ -20,6 +20,7 @@ describe('DOM Utilities', () => {
         <div id="chatHistory"></div>
         <form id="messageForm"></form>
         <textarea id="messageInput"></textarea>
+        <button id="stopMessage"></button>
         <button id="sendMessage"></button>
         <button id="themeToggle"></button>
         <span id="themeToggleText"></span>
@@ -35,6 +36,7 @@ describe('DOM Utilities', () => {
       expect(elements.chatHistory).toBeInstanceOf(HTMLElement);
       expect(elements.messageForm).toBeInstanceOf(HTMLFormElement);
       expect(elements.messageInput).toBeInstanceOf(HTMLTextAreaElement);
+      expect(elements.stopButton).toBeInstanceOf(HTMLButtonElement);
       expect(elements.sendButton).toBeInstanceOf(HTMLButtonElement);
       expect(elements.themeToggleButton).toBeInstanceOf(HTMLButtonElement);
       expect(elements.themeToggleText).toBeInstanceOf(HTMLElement);
@@ -51,6 +53,7 @@ describe('DOM Utilities', () => {
         <div id="chatHistory"></div>
         <form id="messageForm"></form>
         <textarea id="messageInput"></textarea>
+        <button id="stopMessage"></button>
         <button id="sendMessage"></button>
       `;
 
@@ -62,6 +65,7 @@ describe('DOM Utilities', () => {
       // Required elements should still exist
       expect(elements.userSelect).toBeInstanceOf(HTMLSelectElement);
       expect(elements.sendButton).toBeInstanceOf(HTMLButtonElement);
+      expect(elements.stopButton).toBeInstanceOf(HTMLButtonElement);
     });
 
     it('should throw error when required element is missing', () => {
@@ -74,6 +78,7 @@ describe('DOM Utilities', () => {
         <div id="chatHistory"></div>
         <form id="messageForm"></form>
         <textarea id="messageInput"></textarea>
+        <button id="stopMessage"></button>
         <button id="sendMessage"></button>
       `;
 
@@ -100,6 +105,7 @@ describe('DOM Utilities', () => {
         <div id="chatHistory"></div>
         <form id="messageForm">
           <textarea id="messageInput" placeholder="Type message..."></textarea>
+          <button id="stopMessage" type="button">Stop</button>
           <button id="sendMessage" type="submit">Send</button>
         </form>
         <button id="themeToggle">Toggle</button>
@@ -344,6 +350,7 @@ describe('DOM Utilities', () => {
         <div id="chatHistory"></div>
         <div id="messageForm"></div>
         <div id="messageInput"></div>
+        <div id="stopMessage"></div>
         <div id="sendMessage"></div>
       `;
 

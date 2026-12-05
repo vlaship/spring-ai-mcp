@@ -58,8 +58,10 @@ public class AssistantConfiguration {
     }
 
     @Bean
-    ToolIterationLoggingAdvisor toolIterationLoggingAdvisor() {
-        return new ToolIterationLoggingAdvisor();
+    ToolIterationLoggingAdvisor toolIterationLoggingAdvisor(
+            ToolCallConfirmationPolicy createProposalConfirmationPolicy
+    ) {
+        return new ToolIterationLoggingAdvisor(createProposalConfirmationPolicy);
     }
 
     /**

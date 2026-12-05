@@ -33,6 +33,12 @@ export interface PendingToolCall {
   readonly requiresConfirmation: boolean;
 }
 
+export interface ToolStreamEvent {
+  readonly phase: 'started' | 'finished' | string;
+  readonly name: string;
+  readonly durationMs?: number | null;
+}
+
 export interface StreamEvent {
   readonly chatId: string;
   readonly delta?: string;
@@ -41,6 +47,7 @@ export interface StreamEvent {
   readonly error?: string;
   readonly pendingToolCalls?: readonly PendingToolCall[] | null;
   readonly suggestions?: readonly string[] | null;
+  readonly toolEvent?: ToolStreamEvent | null;
 }
 
 export interface AskResponse {
@@ -173,6 +180,7 @@ export interface DOMElements {
   readonly messageForm: HTMLFormElement;
   readonly messageInput: HTMLTextAreaElement;
   readonly sendButton: HTMLButtonElement;
+  readonly stopButton: HTMLButtonElement;
   readonly themeToggleButton: HTMLButtonElement | null;
   readonly themeToggleText: HTMLElement | null;
   readonly proposalBuilder: HTMLElement | null;
