@@ -155,6 +155,7 @@ class App {
     stateManager.clearAllPendingAnimations();
     this.clearAllPendingToolCalls();
     this.clearAllSuggestions();
+    this.clearAllCitations();
     
     this.renderActiveChat('Choose a user, then start a new chat or open an existing one.');
     
@@ -280,6 +281,7 @@ class App {
     const options: RenderOptions = {
       pendingToolCalls: stateManager.getPendingToolCalls(key),
       suggestions: stateManager.getSuggestions(key),
+      citations: stateManager.getCitations(key),
       isBusy: stateManager.getState().isSending,
       onDecision: (allow: boolean) => {
         void this.handleToolDecision(allow);
@@ -347,6 +349,13 @@ class App {
     const suggestions = stateManager.getState().suggestionsByChatId;
     Object.keys(suggestions).forEach((chatId) => {
       stateManager.clearSuggestions(chatId);
+    });
+  }
+
+  private clearAllCitations(): void {
+    const citations = stateManager.getState().citationsByChatId;
+    Object.keys(citations).forEach((chatId) => {
+      stateManager.clearCitations(chatId);
     });
   }
 

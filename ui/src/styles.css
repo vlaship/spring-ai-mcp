@@ -691,6 +691,38 @@ body.theme-dark .theme-toggle__icon--auto {
     white-space: pre-wrap;
 }
 
+.citation-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0.5rem 0 0.75rem;
+}
+
+.citation-chip {
+    max-width: 18rem;
+    padding: 0.4rem 0.65rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 0.75rem;
+    line-height: 1.35;
+}
+
+.citation-chip__title {
+    display: block;
+    color: var(--chat-bubble-text);
+    font-weight: 600;
+}
+
+.citation-chip__snippet {
+    display: block;
+    margin-top: 0.15rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .suggestion-chips {
     display: flex;
     flex-wrap: wrap;

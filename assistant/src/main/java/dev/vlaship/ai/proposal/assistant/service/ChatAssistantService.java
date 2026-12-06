@@ -7,6 +7,7 @@ import dev.vlaship.ai.proposal.assistant.dto.AnswerResponse;
 import dev.vlaship.ai.proposal.assistant.dto.AnswerStreamEvent;
 import dev.vlaship.ai.proposal.assistant.dto.FollowUpSuggestions;
 import dev.vlaship.ai.proposal.assistant.dto.PendingToolCallResponse;
+import dev.vlaship.ai.proposal.assistant.dto.RagCitationResponse;
 import dev.vlaship.ai.proposal.assistant.dto.ToolCallDecisionRequest;
 import dev.vlaship.ai.proposal.assistant.dto.ToolCallDecisionsRequest;
 import dev.vlaship.ai.proposal.assistant.dto.ToolStreamEvent;
@@ -20,13 +21,18 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.document.Document;
 import org.springframework.ai.mcp.SyncMcpToolCallbackProvider;
 import org.springframework.ai.model.tool.ToolCallDecision;
 import org.springframework.ai.model.tool.ToolCallDecisions;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.model.tool.ToolExecutionResult;
+import org.springframework.ai.rag.advisor.RetrievalAugmentationAdvisor;
+import org.springframework.ai.rag.retrieval.search.VectorStoreDocumentRetriever;
 import org.springframework.ai.session.advisor.SessionAdvisors;
+import org.springframework.ai.vectorstore.filter.Filter;
+import org.springframework.ai.vectorstore.filter.FilterExpressionTextParser;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -37,6 +43,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -45,6 +52,10 @@ import reactor.core.publisher.Sinks;
 @Slf4j
 @Service
 public class ChatAssistantService {
+
+    private static final int CITATION_SNIPPET_MAX = 160;
+
+    private final FilterExpressionTextParser filterExpressionTextParser = new FilterExpressionTextParser();
 
     private final ChatClient proposalAssistantChatClient;
     private final ChatClient summarizeClient;
@@ -77,8 +88,19 @@ public class ChatAssistantService {
 
     @Transactional
     public AnswerResponse ask(UUID userId, String question, @Nullable UUID chatId) {
+        return ask(userId, question, chatId, null);
+    }
+
+    @Transactional
+    public AnswerResponse ask(
+            UUID userId,
+            String question,
+            @Nullable UUID chatId,
+            @Nullable String ragFilter
+    ) {
         log.debug("Processing ask request for userId={} chatId={}", userId, chatId);
 
+        var filterExpression = parseRagFilter(ragFilter);
         var sanitizedQuestion = Objects.requireNonNull(StringUtils.trimToEmpty(question));
         var resolvedChat = resolveChat(chatId, userId);
         var resolvedChatId = Objects.requireNonNull(resolvedChat.chatId());
@@ -86,7 +108,7 @@ public class ChatAssistantService {
         var chatResponse = proposalAssistantChatClient
                 .prompt()
                 .user(sanitizedQuestion)
-                .advisors(SessionAdvisors.session(resolvedChatId.toString()))
+                .advisors(sessionAndFilter(resolvedChatId, filterExpression))
                 .call()
                 .chatResponse();
 
@@ -130,7 +152,7 @@ public class ChatAssistantService {
         if (executionResult.returnDirect()) {
             var generations = ToolExecutionResult.buildGenerations(executionResult);
             var directAnswer = generations.isEmpty() ? null : generations.getFirst().getOutput().getText();
-            return finalizeAnswer(chat, "", directAnswer);
+            return finalizeAnswer(chat, "", directAnswer, List.of());
         }
 
         var chatResponse = proposalAssistantChatClient
@@ -145,8 +167,18 @@ public class ChatAssistantService {
     }
 
     public Flux<AnswerStreamEvent> askStream(UUID userId, String question, @Nullable UUID chatId) {
+        return askStream(userId, question, chatId, null);
+    }
+
+    public Flux<AnswerStreamEvent> askStream(
+            UUID userId,
+            String question,
+            @Nullable UUID chatId,
+            @Nullable String ragFilter
+    ) {
         log.debug("Processing streaming ask request for userId={} chatId={}", userId, chatId);
 
+        var filterExpression = parseRagFilter(ragFilter);
         var sanitizedQuestion = StringUtils.trimToEmpty(question);
         var resolvedChat = resolveChat(chatId, userId);
         var resolvedChatId = Objects.requireNonNull(resolvedChat.chatId());
@@ -160,7 +192,7 @@ public class ChatAssistantService {
                 .prompt()
                 .user(sanitizedQuestion)
                 .advisors(spec -> {
-                    SessionAdvisors.session(resolvedChatId.toString()).accept(spec);
+                    sessionAndFilter(resolvedChatId, filterExpression).accept(spec);
                     spec.param(ToolIterationLoggingAdvisor.TOOL_EVENT_BRIDGE_KEY, toolBridge);
                 })
                 .stream()
@@ -201,8 +233,14 @@ public class ChatAssistantService {
             }
 
             var finalAnswer = builder.toString();
-            var response = finalizeAnswer(resolvedChat, sanitizedQuestion, finalAnswer);
-            return AnswerStreamEvent.completed(resolvedChatId, finalAnswer, response.suggestions());
+            var citations = extractCitations(chatResponse);
+            var response = finalizeAnswer(resolvedChat, sanitizedQuestion, finalAnswer, citations);
+            return AnswerStreamEvent.completed(
+                    resolvedChatId,
+                    finalAnswer,
+                    response.suggestions(),
+                    response.citations()
+            );
         });
 
         return Flux
@@ -235,7 +273,12 @@ public class ChatAssistantService {
             return AnswerResponse.pending(resolvedChatId, toPendingToolCalls(chatResponse, awaiting));
         }
 
-        return finalizeAnswer(resolvedChat, sanitizedQuestion, extractText(chatResponse));
+        return finalizeAnswer(
+                resolvedChat,
+                sanitizedQuestion,
+                extractText(chatResponse),
+                extractCitations(chatResponse)
+        );
     }
 
     private List<PendingToolCallResponse> toPendingToolCalls(ChatResponse chatResponse, List<String> awaiting) {
@@ -284,6 +327,68 @@ public class ChatAssistantService {
         return output != null ? output.getText() : null;
     }
 
+    static List<RagCitationResponse> extractCitations(@Nullable ChatResponse chatResponse) {
+        if (chatResponse == null || chatResponse.getMetadata() == null) {
+            return List.of();
+        }
+
+        Object raw = chatResponse.getMetadata().get(RetrievalAugmentationAdvisor.DOCUMENT_CONTEXT);
+        if (!(raw instanceof List<?> documents) || documents.isEmpty()) {
+            return List.of();
+        }
+
+        var citations = new ArrayList<RagCitationResponse>(documents.size());
+        for (Object item : documents) {
+            if (!(item instanceof Document document)) {
+                continue;
+            }
+            var id = StringUtils.defaultIfBlank(document.getId(), "unknown");
+            var metadata = document.getMetadata();
+            var title = metadata == null ? null : stringOrNull(metadata.get("title"));
+            if (title == null) {
+                title = StringUtils.abbreviate(StringUtils.trimToEmpty(document.getText()), 80);
+                if (title.isEmpty()) {
+                    title = null;
+                }
+            }
+            var snippet = StringUtils.abbreviate(StringUtils.trimToEmpty(document.getText()), CITATION_SNIPPET_MAX);
+            citations.add(new RagCitationResponse(id, title, snippet.isEmpty() ? null : snippet));
+        }
+        return List.copyOf(citations);
+    }
+
+    private static @Nullable String stringOrNull(@Nullable Object value) {
+        if (value == null) {
+            return null;
+        }
+        var text = String.valueOf(value).trim();
+        return text.isEmpty() ? null : text;
+    }
+
+    Filter.@Nullable Expression parseRagFilter(@Nullable String ragFilter) {
+        var filter = StringUtils.trimToNull(ragFilter);
+        if (filter == null) {
+            return null;
+        }
+        try {
+            return filterExpressionTextParser.parse(filter);
+        } catch (FilterExpressionTextParser.FilterExpressionParseException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid ragFilter: " + filter, ex);
+        }
+    }
+
+    private static Consumer<ChatClient.AdvisorSpec> sessionAndFilter(
+            UUID chatId,
+            Filter.@Nullable Expression filterExpression
+    ) {
+        return spec -> {
+            SessionAdvisors.session(chatId.toString()).accept(spec);
+            if (filterExpression != null) {
+                spec.param(VectorStoreDocumentRetriever.FILTER_EXPRESSION, filterExpression);
+            }
+        };
+    }
+
     private Chat resolveChat(@Nullable UUID chatId, UUID userId) {
         if (chatId == null) {
             var chat = Chat.newChat(userId);
@@ -295,7 +400,12 @@ public class ChatAssistantService {
         return chatDirectoryService.findChat(userId, chatId);
     }
 
-    private AnswerResponse finalizeAnswer(Chat resolvedChat, String sanitizedQuestion, @Nullable String answer) {
+    private AnswerResponse finalizeAnswer(
+            Chat resolvedChat,
+            String sanitizedQuestion,
+            @Nullable String answer,
+            List<RagCitationResponse> citations
+    ) {
         var resolvedChatId = Objects.requireNonNull(resolvedChat.chatId());
         if (StringUtils.isBlank(answer)) {
             return AnswerResponse.completed(resolvedChatId, null);
@@ -315,7 +425,12 @@ public class ChatAssistantService {
         }
 
         var suggestions = suggestFollowUps(sanitizedQuestion, answer);
-        return AnswerResponse.completed(resolvedChatId, answer, suggestions.isEmpty() ? null : suggestions);
+        return AnswerResponse.completed(
+                resolvedChatId,
+                answer,
+                suggestions.isEmpty() ? null : suggestions,
+                citations.isEmpty() ? null : citations
+        );
     }
 
     @Nullable

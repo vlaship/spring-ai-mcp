@@ -89,11 +89,11 @@ class AssistantConfigurationTest {
     }
 
     @Test
-    void questionAnswerPromptWrapsContextInDataTagsAndSurvivesDollarQuery() {
-        var rendered = AssistantConfiguration.questionAnswerPromptTemplate()
+    void modularRagPromptWrapsContextInDataTagsAndSurvivesDollarQuery() {
+        var rendered = AssistantConfiguration.modularRagPromptTemplate()
                 .render(Map.of(
                         "query", "Draft a $50,000 proposal",
-                        "question_answer_context", "risk guideline text"
+                        "context", "risk guideline text"
                 ));
 
         assertThat(rendered).contains("Draft a $50,000 proposal");

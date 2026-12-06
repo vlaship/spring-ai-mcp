@@ -29,17 +29,19 @@ This repository hosts two Spring Boot applications and one TypeScript web UI for
 
 - **Artifact & Port**: `proposal-assistant-service`, context path `/proposal-assistant-service`. Runs on port `8081` (`SERVER_PORT` override supported).
 - **Endpoints**:
-  - `GET /ask?question=...&chatId=...` (`AssistantController`) – synchronous Q&A; requires `X-User-Id` UUID header. May return `pendingToolCalls` when `createProposal` waits for confirmation. Completed answers may include `suggestions`.
+  - `GET /ask?question=...&chatId=...&ragFilter=...` (`AssistantController`) – synchronous Q&A; requires `X-User-Id` UUID header. Optional `ragFilter` is a Spring AI `Filter.Expression` text (for example `category == 'Risk Policy'`). May return `pendingToolCalls` when `createProposal` waits for confirmation. Completed answers may include `suggestions` and RAG `citations`.
   - `POST /ask/decisions` (`AssistantController`) – allow/deny paused tool calls (`ToolCallDecisionsRequest`); requires `X-User-Id` UUID header.
-  - `GET /ask/stream?question=...&chatId=...` (`AssistantController`) – NDJSON streaming (`application/x-ndjson`, `Flux<AnswerStreamEvent>`); requires `X-User-Id` UUID header. Intermediate events may include `toolEvent` (`started` / `finished`). Final event may include `pendingToolCalls` or `suggestions`. Client disconnect / `AbortController` cancels the Reactor `Flux`.
+  - `GET /ask/stream?question=...&chatId=...&ragFilter=...` (`AssistantController`) – NDJSON streaming (`application/x-ndjson`, `Flux<AnswerStreamEvent>`); requires `X-User-Id` UUID header. Intermediate events may include `toolEvent` (`started` / `finished`). Final event may include `pendingToolCalls`, `suggestions`, or `citations`. Client disconnect / `AbortController` cancels the Reactor `Flux`.
   - `POST /proposals/draft` (`ProposalAiController`) – structured builder draft from a free-text note via `ChatClient.entity(ProposalDraftResponse)`; requires `X-User-Id` UUID header.
   - `POST /proposals/critique` (`ProposalAiController`) – structured devil's-advocate critique via `ChatClient.entity(ProposalCritiqueResponse)`; requires `X-User-Id` UUID header.
-  - `POST /embeddings` (`EmbeddingController`) – async (`@Async`, `202 Accepted`) ingestion of `List<EmbeddingDocumentRequest>` into `VectorStore`.
+  - `POST /embeddings` (`EmbeddingController`) – async (`@Async`, `202 Accepted`) ingestion of `List<EmbeddingDocumentRequest>` into `VectorStore` (promotes `category` / `riskLevel` / `title` metadata).
+  - `GET /embeddings` (`EmbeddingController`) – lists ingested document titles/metadata from the active pgvector table.
+  - `DELETE /embeddings/{id}` (`EmbeddingController`) – deletes one document from the vector store.
   - `GET /users` (`ChatDirectoryController`) – lists demo financial advisors.
   - `GET /chats` (`ChatDirectoryController`) – lists chat summaries for `X-User-Id`.
   - `GET /chats/{chatId}` (`ChatDirectoryController`) – returns message history for `X-User-Id` and `chatId`.
 - **Spring AI Configuration (`AssistantConfiguration`)**:
-  - `proposalAssistantChatClient`: uses `AssistantConstants.ASSISTANT_SYSTEM_PROMPT`, `SafeGuardAdvisor`, `QuestionAnswerAdvisor` (RAG context wrapped in `<data>`), `ToolIterationLoggingAdvisor` (order inside `ToolCallingAdvisor`; emits optional `ToolEventBridge` progress for `/ask/stream`), JDBC session memory (`SessionService` from `spring-ai-starter-model-session-jdbc`, `SessionAdvisors` with `EventFilter.lastN(20)` at `ToolCallingAdvisor.DEFAULT_ORDER + 100` so memory stays inside the tool loop, scoped by `SessionAdvisors.session(chatId)`), and `SyncMcpToolCallbackProvider` via `defaultTools`. `createProposal` and `updateProposal` require human confirmation via `spring.ai.tools.confirmation.tools` plus a `ToolCallConfirmationPolicy` bean.
+  - `proposalAssistantChatClient`: uses `AssistantConstants.ASSISTANT_SYSTEM_PROMPT`, `SafeGuardAdvisor`, Modular RAG `RetrievalAugmentationAdvisor` (`RewriteQueryTransformer` + `VectorStoreDocumentRetriever` + `ContextualQueryAugmenter` with `<data>` delimiters and `allowEmptyContext(true)`), `ToolIterationLoggingAdvisor` (order inside `ToolCallingAdvisor`; emits optional `ToolEventBridge` progress for `/ask/stream`), JDBC session memory (`SessionService` from `spring-ai-starter-model-session-jdbc`, `SessionAdvisors` with `EventFilter.lastN(20)` at `ToolCallingAdvisor.DEFAULT_ORDER + 100` so memory stays inside the tool loop, scoped by `SessionAdvisors.session(chatId)`), and `SyncMcpToolCallbackProvider` via `defaultTools`. `createProposal` and `updateProposal` require human confirmation via `spring.ai.tools.confirmation.tools` plus a `ToolCallConfirmationPolicy` bean.
   - `summarizeClient`: uses `AssistantConstants.SUMMARY_SYSTEM_PROMPT` to generate short chat titles (max 60 characters).
   - `proposalDraftChatClient`: read-only MCP tools (excludes confirmation write tools) for `POST /proposals/draft`.
   - `proposalCritiqueChatClient` / `suggestClient`: no-tool clients for critique and follow-up suggestion chips.
@@ -83,11 +85,11 @@ Advisors use chat and a proposal builder.
 
 1. **Confirmation card.** When a chat answer ends with `pendingToolCalls`, the chat shows the tool name and the arguments. **Allow** and **Deny** send one `POST /ask/decisions` request for every call that needs confirmation. A page reload clears the card. HTTP 404 from `/ask/decisions` also clears the card.
 2. **Proposal builder.** The side panel loads clients, accounts, risks, and models from MCP REST (`/api/clients`, `/api/accounts`, `/api/risks`, `/api/models`). The advisor enters a 4-character `faId`, selects the fields, and submits. Submit calls `POST /api/proposals`. **Fill form with AI** posts to assistant `POST /proposals/draft`. **Challenge this proposal** posts to `POST /proposals/critique`. The builder does not remove an open confirmation card.
-3. **Chat.** Chat stays available for questions and recommendations. Completed answers may show suggestion chips that send the next message. During `/ask/stream`, the bubble shows live tool progress (`Calling \`getAccountsByClient\`…`). A **Stop** button aborts the fetch and cancels the backend stream; partial streamed text is kept.
+3. **Chat.** Chat stays available for questions and recommendations. Completed answers may show suggestion chips that send the next message and compact RAG source chips from retrieved documents. During `/ask/stream`, the bubble shows live tool progress (`Calling \`getAccountsByClient\`…`). A **Stop** button aborts the fetch and cancels the backend stream; partial streamed text is kept.
 
 MCP tools and the assistant confirmation policy stay in place.
 
-Spec and backlog: [docs/roadmap.md](./docs/roadmap.md) (P00–P03 are DONE).
+Spec and backlog: [docs/roadmap.md](./docs/roadmap.md) (P00–P04 are DONE).
 
 ## Coding Conventions
 

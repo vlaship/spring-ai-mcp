@@ -39,6 +39,12 @@ export interface ToolStreamEvent {
   readonly durationMs?: number | null;
 }
 
+export interface RagCitation {
+  readonly id: string;
+  readonly title?: string | null;
+  readonly snippet?: string | null;
+}
+
 export interface StreamEvent {
   readonly chatId: string;
   readonly delta?: string;
@@ -47,6 +53,7 @@ export interface StreamEvent {
   readonly error?: string;
   readonly pendingToolCalls?: readonly PendingToolCall[] | null;
   readonly suggestions?: readonly string[] | null;
+  readonly citations?: readonly RagCitation[] | null;
   readonly toolEvent?: ToolStreamEvent | null;
 }
 
@@ -55,6 +62,7 @@ export interface AskResponse {
   readonly answer?: string | null;
   readonly pendingToolCalls?: readonly PendingToolCall[] | null;
   readonly suggestions?: readonly string[] | null;
+  readonly citations?: readonly RagCitation[] | null;
 }
 
 export interface ProposalDraftResponse {
@@ -107,6 +115,7 @@ export interface AppState {
   readonly pendingAssistantIntervals: Record<string, number>;
   readonly pendingToolCallsByChatId: Record<string, readonly PendingToolCall[]>;
   readonly suggestionsByChatId: Record<string, readonly string[]>;
+  readonly citationsByChatId: Record<string, readonly RagCitation[]>;
 }
 
 export enum Theme {
@@ -190,6 +199,7 @@ export interface RenderOptions {
   readonly placeholder?: string;
   readonly pendingToolCalls?: readonly PendingToolCall[];
   readonly suggestions?: readonly string[];
+  readonly citations?: readonly RagCitation[];
   readonly onDecision?: (allow: boolean) => void;
   readonly onSuggestion?: (suggestion: string) => void;
   readonly isBusy?: boolean;

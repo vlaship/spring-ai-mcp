@@ -873,6 +873,82 @@ describe('ChatService Unit Tests', () => {
       ]);
     });
 
+    it('stores RAG citations from a completed stream event', async () => {
+      stateManager.setSelectedUserId('user1');
+      stateManager.setSelectedChatId('chat1');
+
+      mockStreamAssistantResponse.mockImplementation(async function* () {
+        yield {
+          chatId: 'chat1',
+          done: true,
+          answer: 'Follow conservative guidelines.',
+          citations: [
+            {
+              id: 'doc-1',
+              title: 'Conservative Portfolio Guidelines',
+              snippet: 'Prioritize capital preservation.'
+            }
+          ],
+        };
+      });
+
+      await chatService.sendMessage('What is conservative guidance?');
+
+      expect(stateManager.getCitations('chat1')).toEqual([
+        {
+          id: 'doc-1',
+          title: 'Conservative Portfolio Guidelines',
+          snippet: 'Prioritize capital preservation.'
+        }
+      ]);
+    });
+
+    it('clears stale citations when a new message starts', async () => {
+      stateManager.setSelectedUserId('user1');
+      stateManager.setSelectedChatId('chat1');
+      stateManager.setCitations('chat1', [
+        { id: 'old', title: 'Old Source', snippet: 'stale' }
+      ]);
+
+      mockStreamAssistantResponse.mockImplementation(async function* () {
+        yield { chatId: 'chat1', done: true, answer: 'New answer' };
+      });
+
+      await chatService.sendMessage('Next question');
+
+      expect(stateManager.getCitations('chat1')).toEqual([]);
+    });
+
+    it('clears citations when beginNewChatSession starts a draft', () => {
+      stateManager.setSelectedUserId('user1');
+      stateManager.setSelectedChatId('chat1');
+      stateManager.setCitations(DRAFT_CHAT_KEY, [
+        { id: 'old', title: 'Old Source', snippet: 'stale' }
+      ]);
+
+      chatService.beginNewChatSession();
+
+      expect(stateManager.getCitations(DRAFT_CHAT_KEY)).toEqual([]);
+    });
+
+    it('keeps citations cleared after an aborted stream', async () => {
+      stateManager.setSelectedUserId('user1');
+      stateManager.setSelectedChatId('chat1');
+      stateManager.setCitations('chat1', [
+        { id: 'old', title: 'Old Source', snippet: 'stale' }
+      ]);
+
+      mockStreamAssistantResponse.mockImplementation(async function* () {
+        const error = new Error('aborted');
+        error.name = 'AbortError';
+        throw error;
+      });
+
+      await chatService.sendMessage('Stop me');
+
+      expect(stateManager.getCitations('chat1')).toEqual([]);
+    });
+
     it('should handle state cleanup on errors', async () => {
       stateManager.setSelectedUserId('user1');
       stateManager.setSelectedChatId('chat1');

@@ -4,6 +4,7 @@
 @QUESTION2=Create a moderate investment proposal of $50000 for Client One under FA01.
 @USER_ID=00000000-0000-0000-0000-000000000001
 @CHAT_ID=019aa524-c092-7d63-ae42-e72b6e0f735b
+@EMBEDDING_ID=019aa524-c092-7d63-ae42-e72b6e0f735b
 
 ### List all users (advisors)
 GET {{ASSISTANT_URL}}/users
@@ -21,6 +22,11 @@ Accept: application/json
 
 ### Ask the assistant synchronously
 GET {{ASSISTANT_URL}}/ask?question={{QUESTION1}}
+X-User-Id: {{USER_ID}}
+Accept: application/json
+
+### Ask with optional Modular RAG metadata filter
+GET {{ASSISTANT_URL}}/ask?question=What are conservative portfolio guidelines?&ragFilter=category == 'Risk Policy'
 X-User-Id: {{USER_ID}}
 Accept: application/json
 
@@ -54,24 +60,51 @@ Content-Type: application/json
     "content": {
       "category": "Risk Policy",
       "title": "Conservative Portfolio Guidelines",
+      "riskLevel": "conservative",
       "description": "Prioritize capital preservation with investment-grade fixed income and cash equivalents."
+    },
+    "metadata": {
+      "category": "Risk Policy",
+      "riskLevel": "conservative",
+      "title": "Conservative Portfolio Guidelines"
     }
   },
   {
     "content": {
       "category": "Risk Policy",
       "title": "Moderate Portfolio Guidelines",
+      "riskLevel": "moderate",
       "description": "Balance long-term equity growth with high-quality bonds for medium risk tolerance."
+    },
+    "metadata": {
+      "category": "Risk Policy",
+      "riskLevel": "moderate",
+      "title": "Moderate Portfolio Guidelines"
     }
   },
   {
     "content": {
       "category": "Risk Policy",
       "title": "Aggressive Portfolio Guidelines",
+      "riskLevel": "aggressive",
       "description": "Focus on growth equities and technology leaders for clients with high risk tolerance."
+    },
+    "metadata": {
+      "category": "Risk Policy",
+      "riskLevel": "aggressive",
+      "title": "Aggressive Portfolio Guidelines"
     }
   }
 ]
+
+### List ingested embedding documents
+GET {{ASSISTANT_URL}}/embeddings
+Accept: application/json
+
+### Delete one embedding document
+# Replace {{EMBEDDING_ID}} with an id from GET /embeddings.
+DELETE {{ASSISTANT_URL}}/embeddings/{{EMBEDDING_ID}}
+Accept: application/json
 
 ### MCP Server REST: Get clients by FA ID
 GET {{MCP_URL}}/api/clients?faId=FA01

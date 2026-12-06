@@ -124,4 +124,45 @@ describe('confirmation card', () => {
     });
     expect(history.querySelector('.suggestion-chips')).toBeNull();
   });
+
+  it('renders citation chips with title fallback and hides them while a confirmation card is open', () => {
+    const { history, ui } = mount();
+    const messages: Message[] = [{
+      id: 'm1',
+      role: 'assistant',
+      content: 'Follow the guide.',
+      timestamp: null,
+      status: 'complete',
+    }];
+
+    ui.renderChatHistory(messages, {
+      citations: [
+        {
+          id: 'doc-1',
+          title: 'Conservative Portfolio Guidelines',
+          snippet: 'Prioritize capital preservation.'
+        },
+        {
+          id: 'doc-2',
+          title: null,
+          snippet: null
+        }
+      ],
+    });
+
+    const chips = history.querySelectorAll('.citation-chip');
+    expect(chips).toHaveLength(2);
+    expect(chips[0]!.querySelector('.citation-chip__title')?.textContent)
+      .toBe('Conservative Portfolio Guidelines');
+    expect(chips[0]!.querySelector('.citation-chip__snippet')?.textContent)
+      .toBe('Prioritize capital preservation.');
+    expect(chips[1]!.querySelector('.citation-chip__title')?.textContent).toBe('doc-2');
+    expect(chips[1]!.querySelector('.citation-chip__snippet')).toBeNull();
+
+    ui.renderChatHistory(messages, {
+      pendingToolCalls: [call],
+      citations: [{ id: 'doc-1', title: 'Hidden', snippet: 'Nope' }],
+    });
+    expect(history.querySelector('.citation-chips')).toBeNull();
+  });
 });

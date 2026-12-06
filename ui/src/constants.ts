@@ -43,5 +43,9 @@ export const CSS_CLASSES = {
   toolConfirmationAllow: 'tool-confirmation__allow',
   toolConfirmationDeny: 'tool-confirmation__deny',
   suggestionChips: 'suggestion-chips',
-  suggestionChip: 'suggestion-chip'
+  suggestionChip: 'suggestion-chip',
+  citationChips: 'citation-chips',
+  citationChip: 'citation-chip',
+  citationChipTitle: 'citation-chip__title',
+  citationChipSnippet: 'citation-chip__snippet'
 } as const;

@@ -1,4 +1,4 @@
-import type { PendingToolCall, User, Chat, Message, RenderOptions } from './types.js';
+import type { PendingToolCall, RagCitation, User, Chat, Message, RenderOptions } from './types.js';
 import { CSS_CLASSES, MAX_HISTORY_MESSAGES, ANIMATION_INTERVAL_MS, PENDING_DOTS_MAX } from './constants.js';
 import { formatTimestamp, formatBubbleTimestamp, formatRole } from './utils.js';
 import { scrollToBottom } from './dom.js';
@@ -142,6 +142,11 @@ export class UIComponents {
       fragment.appendChild(this.createSuggestionChips(suggestions, options));
     }
 
+    const citations = options.citations ?? [];
+    if (citations.length > 0 && !hasPending) {
+      fragment.appendChild(this.createCitationChips(citations));
+    }
+
     this.chatHistory.appendChild(fragment);
     scrollToBottom(this.chatHistory);
   }
@@ -163,6 +168,35 @@ export class UIComponents {
         options.onSuggestion?.(suggestion);
       });
       row.appendChild(button);
+    });
+
+    return row;
+  }
+
+  private createCitationChips(citations: readonly RagCitation[]): HTMLElement {
+    const row = document.createElement('div');
+    row.className = CSS_CLASSES.citationChips;
+    row.setAttribute('aria-label', 'Sources');
+
+    citations.forEach((citation) => {
+      const chip = document.createElement('div');
+      chip.className = CSS_CLASSES.citationChip;
+      chip.title = citation.snippet?.trim() || citation.id;
+
+      const title = document.createElement('span');
+      title.className = CSS_CLASSES.citationChipTitle;
+      title.textContent = citation.title?.trim() || citation.id;
+      chip.appendChild(title);
+
+      const snippet = citation.snippet?.trim();
+      if (snippet) {
+        const body = document.createElement('span');
+        body.className = CSS_CLASSES.citationChipSnippet;
+        body.textContent = snippet;
+        chip.appendChild(body);
+      }
+
+      row.appendChild(chip);
     });
 
     return row;

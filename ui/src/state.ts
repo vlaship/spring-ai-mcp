@@ -1,4 +1,4 @@
-import type { AppState, Message, MessageOverrides, MessageRole, PendingToolCall, User, Chat } from './types.js';
+import type { AppState, Message, MessageOverrides, MessageRole, PendingToolCall, RagCitation, User, Chat } from './types.js';
 import { DRAFT_CHAT_KEY } from './constants.js';
 import { generateMessageId } from './utils.js';
 
@@ -14,7 +14,8 @@ class StateManager {
     pendingAssistantByChatId: {},
     pendingAssistantIntervals: {},
     pendingToolCallsByChatId: {},
-    suggestionsByChatId: {}
+    suggestionsByChatId: {},
+    citationsByChatId: {}
   };
 
   getState(): Readonly<AppState> {
@@ -113,7 +114,8 @@ class StateManager {
       pendingAssistantByChatId: {},
       pendingAssistantIntervals: {},
       pendingToolCallsByChatId: {},
-      suggestionsByChatId: {}
+      suggestionsByChatId: {},
+      citationsByChatId: {}
     };
     this.clearAllPendingAnimations();
     this.initializeDraftHistory();
@@ -198,6 +200,39 @@ class StateManager {
     const suggestionsByChatId = { ...this.state.suggestionsByChatId };
     delete suggestionsByChatId[chatId];
     this.state = { ...this.state, suggestionsByChatId };
+  }
+
+  getCitations(chatKey: string = this.getActiveHistoryKey()): readonly RagCitation[] {
+    return this.state.citationsByChatId[chatKey] ?? [];
+  }
+
+  setCitations(chatId: string, citations: readonly RagCitation[] | null): void {
+    if (citations !== null && !Array.isArray(citations)) {
+      throw new Error('Invalid state update: citations must be an array or null');
+    }
+
+    if (!citations || citations.length === 0) {
+      this.clearCitations(chatId);
+      return;
+    }
+
+    this.state = {
+      ...this.state,
+      citationsByChatId: {
+        ...this.state.citationsByChatId,
+        [chatId]: citations
+      }
+    };
+  }
+
+  clearCitations(chatId: string): void {
+    if (!Object.prototype.hasOwnProperty.call(this.state.citationsByChatId, chatId)) {
+      return;
+    }
+
+    const citationsByChatId = { ...this.state.citationsByChatId };
+    delete citationsByChatId[chatId];
+    this.state = { ...this.state, citationsByChatId };
   }
 
   addMessageToHistory(
@@ -327,6 +362,12 @@ class StateManager {
       if (suggestions) {
         this.state.suggestionsByChatId[chatId] = suggestions;
         delete this.state.suggestionsByChatId[previousHistoryKey];
+      }
+
+      const citations = this.state.citationsByChatId[previousHistoryKey];
+      if (citations) {
+        this.state.citationsByChatId[chatId] = citations;
+        delete this.state.citationsByChatId[previousHistoryKey];
       }
     }
 

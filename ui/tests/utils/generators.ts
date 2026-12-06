@@ -116,7 +116,8 @@ export const generators = {
     suggestionsByChatId: fc.dictionary(
       primitiveGenerators.chatId(),
       fc.array(fc.string({ minLength: 1, maxLength: 80 }), { minLength: 0, maxLength: 3 })
-    )
+    ),
+    citationsByChatId: fc.constant({})
   }) as fc.Arbitrary<AppState>,
 
   // DOM configuration generators
@@ -266,7 +267,8 @@ export const validGenerators = {
           fc.integer({ min: 1, max: 10000 })
         ),
         pendingToolCallsByChatId: fc.constant({}),
-        suggestionsByChatId: fc.constant({})
+        suggestionsByChatId: fc.constant({}),
+        citationsByChatId: fc.constant({})
       });
     }) as fc.Arbitrary<AppState>;
   }
@@ -345,7 +347,8 @@ export const scenarioGenerators = {
     pendingAssistantByChatId: {},
     pendingAssistantIntervals: {},
     pendingToolCallsByChatId: {},
-    suggestionsByChatId: {}
+    suggestionsByChatId: {},
+    citationsByChatId: {}
   } as AppState),
 
   // Loading state scenarios
