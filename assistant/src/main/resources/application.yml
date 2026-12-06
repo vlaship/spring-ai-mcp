@@ -1,3 +1,8 @@
+assistant:
+  utility:
+    # Optional small/fast model for summarize, suggest, and RAG rewrite (same ChatModel bean).
+    model: ${ASSISTANT_UTILITY_MODEL:}
+
 spring:
   application:
     name: proposal-assistant-service

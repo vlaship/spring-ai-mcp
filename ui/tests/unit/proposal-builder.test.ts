@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProposalBuilder } from '../../src/proposal-builder.js';
-import { critiqueProposal, draftProposal } from '../../src/api.js';
+import { critiqueProposal, draftProposal, generateProposalRationale } from '../../src/api.js';
 import { createProposal, fetchAccounts, fetchClients, fetchModels, fetchRisks } from '../../src/mcp-api.js';
 
 vi.mock('../../src/mcp-api.js', () => ({
@@ -14,6 +14,7 @@ vi.mock('../../src/mcp-api.js', () => ({
 vi.mock('../../src/api.js', () => ({
   draftProposal: vi.fn(),
   critiqueProposal: vi.fn(),
+  generateProposalRationale: vi.fn(),
 }));
 
 const mockFetchClients = vi.mocked(fetchClients);
@@ -23,6 +24,7 @@ const mockFetchModels = vi.mocked(fetchModels);
 const mockCreateProposal = vi.mocked(createProposal);
 const mockDraftProposal = vi.mocked(draftProposal);
 const mockCritiqueProposal = vi.mocked(critiqueProposal);
+const mockGenerateProposalRationale = vi.mocked(generateProposalRationale);
 
 const client = { id: 'c1', name: 'Client One' };
 const otherClient = { id: 'c2', name: 'Client Two' };
@@ -54,6 +56,7 @@ describe('ProposalBuilder', () => {
     mockCreateProposal.mockReset();
     mockDraftProposal.mockReset();
     mockCritiqueProposal.mockReset();
+    mockGenerateProposalRationale.mockReset();
     root = document.createElement('div');
     document.body.appendChild(root);
     builder = new ProposalBuilder(root, { getUserId: () => 'user-1' });
@@ -442,6 +445,106 @@ describe('ProposalBuilder', () => {
     expect(builder.getState().critique).toBeNull();
     expect(builder.getState().draftRationale).toBeNull();
     expect(root.querySelector('#proposalCritique')?.textContent).toBe('');
+  });
+
+  it('generates a revised rationale without creating a proposal', async () => {
+    mockGenerateProposalRationale.mockResolvedValue({
+      rationale: 'Revised moderate rationale.',
+      evaluationStatus: 'PASS',
+      feedback: 'Tighten liquidity language.',
+      revised: true,
+    });
+
+    await builder.generateRationale();
+
+    expect(mockGenerateProposalRationale).toHaveBeenCalled();
+    expect(mockCreateProposal).not.toHaveBeenCalled();
+    expect(builder.getState().generatedRationale?.rationale).toBe('Revised moderate rationale.');
+    expect(builder.getState().draftRationale).toBe('Revised moderate rationale.');
+    const rationaleText = root.querySelector('#proposalRationale')?.textContent ?? '';
+    expect(rationaleText).toContain('Revised moderate rationale.');
+    expect(rationaleText).toContain('Evaluation: PASS');
+    expect(rationaleText).toContain('(revised once)');
+    expect(rationaleText).toContain('Feedback: Tighten liquidity language.');
+  });
+
+  it('requires an advisor before generating a rationale', async () => {
+    builder = new ProposalBuilder(root, { getUserId: () => null });
+
+    await builder.generateRationale();
+
+    expect(mockGenerateProposalRationale).not.toHaveBeenCalled();
+    expect(builder.getState().error).toBe('Select an advisor before generating a rationale.');
+  });
+
+  it('surfaces rationale generation errors', async () => {
+    mockGenerateProposalRationale.mockRejectedValue(new Error('Rationale unavailable'));
+
+    await builder.generateRationale();
+
+    expect(builder.getState().error).toBe('Rationale unavailable');
+    expect(builder.getState().generatedRationale).toBeNull();
+  });
+
+  it('rejects concurrent rationale generation while loading', async () => {
+    const pending = deferred<Awaited<ReturnType<typeof generateProposalRationale>>>();
+    mockGenerateProposalRationale.mockImplementationOnce(() => pending.promise);
+
+    const first = builder.generateRationale();
+    const second = builder.generateRationale();
+    pending.resolve({
+      rationale: 'Suitable.',
+      evaluationStatus: 'PASS',
+      feedback: null,
+      revised: false,
+    });
+    await first;
+    await second;
+
+    expect(mockGenerateProposalRationale).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears stale generated rationale when fields change or AI fill starts', async () => {
+    mockGenerateProposalRationale.mockResolvedValue({
+      rationale: 'Stale rationale.',
+      evaluationStatus: 'PASS',
+      feedback: null,
+      revised: false,
+    });
+    await builder.generateRationale();
+    expect(builder.getState().generatedRationale).not.toBeNull();
+
+    builder.setAmountText('75000');
+    expect(builder.getState().generatedRationale).toBeNull();
+    expect(builder.getState().draftRationale).toBeNull();
+
+    mockGenerateProposalRationale.mockResolvedValue({
+      rationale: 'Another rationale.',
+      evaluationStatus: 'PASS',
+      feedback: null,
+      revised: false,
+    });
+    await builder.generateRationale();
+    expect(builder.getState().generatedRationale?.rationale).toBe('Another rationale.');
+
+    const pending = deferred<Awaited<ReturnType<typeof draftProposal>>>();
+    mockDraftProposal.mockImplementationOnce(() => pending.promise);
+    builder.setNoteText('New note');
+    const fill = builder.fillFromNote();
+    expect(builder.getState().generatedRationale).toBeNull();
+    pending.resolve({
+      faId: null,
+      clientId: null,
+      clientName: null,
+      accountIds: null,
+      riskId: null,
+      riskName: null,
+      modelId: null,
+      currency: null,
+      amount: null,
+      rationale: null,
+    });
+    await fill;
   });
 
   it('rejects concurrent AI fill while loading', async () => {

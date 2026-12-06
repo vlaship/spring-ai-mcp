@@ -66,8 +66,27 @@ Content-Type: audio/webm
 < ./note.webm
 --boundary--
 
+### Generate client-facing rationale (Evaluator-Optimizer)
+POST {{ASSISTANT_URL}}/proposals/rationale
+X-User-Id: {{USER_ID}}
+Content-Type: application/json
+
+{
+  "faId": "FA01",
+  "clientId": "C-FA01-1",
+  "clientName": "Client One",
+  "accountIds": ["C-FA01-1-A1"],
+  "riskId": "R2",
+  "riskName": "Moderate",
+  "modelId": "R2-M1",
+  "currency": "USD",
+  "amount": 50000,
+  "note": "Prefer income with moderate risk"
+}
+
 ### Confirm or deny a paused createProposal tool call
 # Replace key with the pendingToolCalls[].key from /ask or /ask/stream.
+# Optional message on deny is persisted to advisor_memory.
 POST {{ASSISTANT_URL}}/ask/decisions
 X-User-Id: {{USER_ID}}
 Content-Type: application/json

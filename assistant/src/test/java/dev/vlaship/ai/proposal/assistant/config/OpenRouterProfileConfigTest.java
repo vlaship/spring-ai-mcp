@@ -150,4 +150,19 @@ class OpenRouterProfileConfigTest {
                     assertThat(context).doesNotHaveBean(OpenAiEmbeddingModel.class);
                 });
     }
+
+    @Test
+    void openRouterProfileKeepsSingleChatModelWhenUtilityModelIsSet() {
+        contextRunner
+                .withPropertyValues(
+                        "OPENROUTER_API_KEY=sk-or-v1-utility",
+                        "assistant.utility.model=openai/gpt-4o-mini"
+                )
+                .run(context -> {
+                    assertThat(context).hasSingleBean(ChatModel.class);
+                    assertThat(context).getBean(ChatModel.class).isInstanceOf(OpenAiChatModel.class);
+                    assertThat(context.getEnvironment().getProperty("assistant.utility.model"))
+                            .isEqualTo("openai/gpt-4o-mini");
+                });
+    }
 }

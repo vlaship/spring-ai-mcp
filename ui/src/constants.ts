@@ -49,6 +49,7 @@ export const CSS_CLASSES = {
   toolConfirmationActions: 'tool-confirmation__actions',
   toolConfirmationAllow: 'tool-confirmation__allow',
   toolConfirmationDeny: 'tool-confirmation__deny',
+  toolConfirmationNote: 'tool-confirmation__note',
   suggestionChips: 'suggestion-chips',
   suggestionChip: 'suggestion-chip',
   citationChips: 'citation-chips',

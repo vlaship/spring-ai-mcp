@@ -1,6 +1,7 @@
 package dev.vlaship.ai.proposal.assistant.service;
 
 import dev.vlaship.ai.proposal.assistant.AssistantConstants;
+import dev.vlaship.ai.proposal.assistant.config.ClientMemoryAdvisor;
 import dev.vlaship.ai.proposal.assistant.config.ToolEventBridge;
 import dev.vlaship.ai.proposal.assistant.config.ToolIterationLoggingAdvisor;
 import dev.vlaship.ai.proposal.assistant.dto.AnswerResponse;
@@ -50,6 +51,8 @@ import java.util.function.Consumer;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 @Slf4j
 @Service
@@ -68,6 +71,8 @@ public class ChatAssistantService {
     private final ToolCallingManager toolCallingManager;
     private final SyncMcpToolCallbackProvider syncMcpToolCallbackProvider;
     private final MultimodalAttachmentService multimodalAttachmentService;
+    private final AdvisorMemoryService advisorMemoryService;
+    private final ObjectMapper objectMapper;
 
     public ChatAssistantService(
             @Qualifier("proposalAssistantChatClient") ChatClient proposalAssistantChatClient,
@@ -78,7 +83,9 @@ public class ChatAssistantService {
             PendingToolConfirmationStore pendingToolConfirmationStore,
             ToolCallingManager toolCallingManager,
             SyncMcpToolCallbackProvider syncMcpToolCallbackProvider,
-            MultimodalAttachmentService multimodalAttachmentService
+            MultimodalAttachmentService multimodalAttachmentService,
+            AdvisorMemoryService advisorMemoryService,
+            ObjectMapper objectMapper
     ) {
         this.proposalAssistantChatClient = proposalAssistantChatClient;
         this.summarizeClient = summarizeClient;
@@ -89,6 +96,8 @@ public class ChatAssistantService {
         this.toolCallingManager = toolCallingManager;
         this.syncMcpToolCallbackProvider = syncMcpToolCallbackProvider;
         this.multimodalAttachmentService = multimodalAttachmentService;
+        this.advisorMemoryService = advisorMemoryService;
+        this.objectMapper = objectMapper;
     }
 
     @Transactional
@@ -113,7 +122,7 @@ public class ChatAssistantService {
         var chatResponse = proposalAssistantChatClient
                 .prompt()
                 .user(sanitizedQuestion)
-                .advisors(sessionAndFilter(resolvedChatId, filterExpression))
+                .advisors(sessionAndFilter(userId, resolvedChatId, filterExpression))
                 .call()
                 .chatResponse();
 
@@ -148,6 +157,7 @@ public class ChatAssistantService {
         }
 
         pendingToolConfirmationStore.remove(chatId);
+        persistDenyReasons(userId, pending.reply(), request.decisions());
 
         var history = executionResult.conversationHistory();
         if (history.isEmpty()) {
@@ -160,11 +170,12 @@ public class ChatAssistantService {
             return finalizeAnswer(chat, "", directAnswer, List.of());
         }
 
+        var clientId = extractClientId(pending.reply());
         var chatResponse = proposalAssistantChatClient
                 .prompt()
                 .messages(history.getLast())
                 .options(options.mutate())
-                .advisors(SessionAdvisors.session(chatId.toString()))
+                .advisors(sessionAndFilter(userId, chatId, null, clientId))
                 .call()
                 .chatResponse();
 
@@ -194,7 +205,7 @@ public class ChatAssistantService {
                 .prompt()
                 .user(sanitizedQuestion)
                 .advisors(spec -> {
-                    sessionAndFilter(resolvedChatId, filterExpression).accept(spec);
+                    sessionAndFilter(userId, resolvedChatId, filterExpression).accept(spec);
                     spec.param(ToolIterationLoggingAdvisor.TOOL_EVENT_BRIDGE_KEY, toolBridge);
                 })
                 .stream()
@@ -228,7 +239,7 @@ public class ChatAssistantService {
                     }
                 })
                 .advisors(spec -> {
-                    sessionAndFilter(resolvedChatId, filterExpression).accept(spec);
+                    sessionAndFilter(userId, resolvedChatId, filterExpression).accept(spec);
                     spec.param(ToolIterationLoggingAdvisor.TOOL_EVENT_BRIDGE_KEY, toolBridge);
                 })
                 .stream()
@@ -437,15 +448,137 @@ public class ChatAssistantService {
     }
 
     private static Consumer<ChatClient.AdvisorSpec> sessionAndFilter(
+            UUID userId,
             UUID chatId,
             Filter.@Nullable Expression filterExpression
     ) {
+        return sessionAndFilter(userId, chatId, filterExpression, null);
+    }
+
+    private static Consumer<ChatClient.AdvisorSpec> sessionAndFilter(
+            UUID userId,
+            UUID chatId,
+            Filter.@Nullable Expression filterExpression,
+            @Nullable String clientId
+    ) {
         return spec -> {
             SessionAdvisors.session(chatId.toString()).accept(spec);
+            spec.param(ClientMemoryAdvisor.USER_ID_KEY, userId);
+            if (StringUtils.isNotBlank(clientId)) {
+                spec.param(ClientMemoryAdvisor.CLIENT_ID_KEY, clientId);
+            }
             if (filterExpression != null) {
                 spec.param(VectorStoreDocumentRetriever.FILTER_EXPRESSION, filterExpression);
             }
         };
+    }
+
+    private void persistDenyReasons(
+            UUID userId,
+            ChatResponse pendingReply,
+            List<ToolCallDecisionRequest> decisions
+    ) {
+        for (var decision : decisions) {
+            if (Boolean.TRUE.equals(decision.allow())) {
+                continue;
+            }
+            var message = StringUtils.trimToNull(decision.message());
+            if (message == null) {
+                continue;
+            }
+            var clientId = extractClientIdForDecision(pendingReply, decision.key());
+            try {
+                advisorMemoryService.saveDenyReason(userId, clientId, message);
+            } catch (RuntimeException ex) {
+                log.warn("Failed to persist deny reason for userId={}", userId, ex);
+            }
+        }
+    }
+
+    @Nullable
+    String extractClientId(@Nullable ChatResponse chatResponse) {
+        if (chatResponse == null || chatResponse.getResult() == null) {
+            return null;
+        }
+        var output = chatResponse.getResult().getOutput();
+        if (output == null || output.getToolCalls() == null || output.getToolCalls().isEmpty()) {
+            return null;
+        }
+        for (var toolCall : output.getToolCalls()) {
+            var clientId = extractClientIdFromArguments(toolCall.arguments());
+            if (clientId != null) {
+                return clientId;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    String extractClientIdForDecision(@Nullable ChatResponse chatResponse, @Nullable String decisionKey) {
+        if (chatResponse == null || chatResponse.getResult() == null) {
+            return null;
+        }
+        var output = chatResponse.getResult().getOutput();
+        if (output == null || output.getToolCalls() == null || output.getToolCalls().isEmpty()) {
+            return null;
+        }
+        var toolCalls = output.getToolCalls();
+        if (StringUtils.isNotBlank(decisionKey)) {
+            var keys = ToolCallDecisions.toolCallKeys(output);
+            for (int i = 0; i < toolCalls.size() && i < keys.size(); i++) {
+                if (decisionKey.equals(keys.get(i))) {
+                    var matched = extractClientIdFromArguments(toolCalls.get(i).arguments());
+                    if (matched != null) {
+                        return matched;
+                    }
+                    break;
+                }
+            }
+        }
+        return extractClientId(chatResponse);
+    }
+
+    @Nullable
+    String extractClientIdFromArguments(@Nullable String argumentsJson) {
+        if (StringUtils.isBlank(argumentsJson)) {
+            return null;
+        }
+        try {
+            var root = objectMapper.readTree(argumentsJson);
+            var direct = firstClientId(root);
+            if (direct != null) {
+                return direct;
+            }
+            return firstClientId(root.path("request"));
+        } catch (RuntimeException ex) {
+            log.debug("Failed to parse tool-call arguments for client id", ex);
+            return null;
+        }
+    }
+
+    private static @Nullable String firstClientId(JsonNode node) {
+        if (node == null || node.isMissingNode() || node.isNull()) {
+            return null;
+        }
+        var clientId = textValue(node.get("clientId"));
+        if (clientId != null) {
+            return clientId;
+        }
+        var client = node.get("client");
+        if (client == null || client.isNull() || client.isMissingNode()) {
+            return null;
+        }
+        if (client.isTextual()) {
+            return StringUtils.trimToNull(client.asString());
+        }
+        return textValue(client.get("id"));
+    }
+
+    private static @Nullable String textValue(@Nullable JsonNode node) {
+        if (node == null || node.isNull() || node.isMissingNode() || !node.isValueNode()) {
+            return null;
+        }
+        return StringUtils.trimToNull(node.asString());
     }
 
     private Chat resolveChat(@Nullable UUID chatId, UUID userId) {

@@ -30,12 +30,13 @@ This repository hosts two Spring Boot applications and one TypeScript web UI for
 - **Artifact & Port**: `proposal-assistant-service`, context path `/proposal-assistant-service`. Runs on port `8081` (`SERVER_PORT` override supported).
 - **Endpoints**:
   - `GET /ask?question=...&chatId=...&ragFilter=...` (`AssistantController`) – synchronous Q&A; requires `X-User-Id` UUID header. Optional `ragFilter` is a Spring AI `Filter.Expression` text (for example `category == 'Risk Policy'`). May return `pendingToolCalls` when `createProposal` waits for confirmation. Completed answers may include `suggestions` and RAG `citations`.
-  - `POST /ask/decisions` (`AssistantController`) – allow/deny paused tool calls (`ToolCallDecisionsRequest`); requires `X-User-Id` UUID header.
+  - `POST /ask/decisions` (`AssistantController`) – allow/deny paused tool calls (`ToolCallDecisionsRequest`); requires `X-User-Id` UUID header. Non-blank deny `message` values are stored in `advisor_memory` for `ClientMemoryAdvisor`.
   - `GET /ask/stream?question=...&chatId=...&ragFilter=...` (`AssistantController`) – NDJSON streaming (`application/x-ndjson`, `Flux<AnswerStreamEvent>`); requires `X-User-Id` UUID header. Intermediate events may include `toolEvent` (`started` / `finished`). Final event may include `pendingToolCalls`, `suggestions`, or `citations`. Client disconnect / `AbortController` cancels the Reactor `Flux`.
   - `POST /ask/multimodal` (`AssistantController`) – multipart chat stream (question + up to 3 image/PDF files) producing the same NDJSON `AnswerStreamEvent` contract; images use Spring AI `Media`, PDFs use `TikaDocumentReader` text inside `<data>` tags.
   - `POST /transcribe` (`TranscriptionController`) – optional audio transcription (`TranscriptionModel`); present when `spring.ai.model.audio.transcription=openai` (openai profile).
   - `POST /proposals/draft` (`ProposalAiController`) – structured builder draft from a free-text note via `ChatClient.entity(ProposalDraftResponse)`; requires `X-User-Id` UUID header.
   - `POST /proposals/critique` (`ProposalAiController`) – structured devil's-advocate critique via `ChatClient.entity(ProposalCritiqueResponse)`; requires `X-User-Id` UUID header.
+  - `POST /proposals/rationale` (`ProposalAiController`) – Evaluator-Optimizer writer/critic loop (at most one revision) returning `ProposalRationaleResponse`; requires `X-User-Id` UUID header.
   - `POST /embeddings` (`EmbeddingController`) – async (`@Async`, `202 Accepted`) ingestion of `List<EmbeddingDocumentRequest>` into `VectorStore` (promotes `category` / `riskLevel` / `title` metadata).
   - `GET /embeddings` (`EmbeddingController`) – lists ingested document titles/metadata from the active pgvector table.
   - `DELETE /embeddings/{id}` (`EmbeddingController`) – deletes one document from the vector store.
@@ -45,10 +46,10 @@ This repository hosts two Spring Boot applications and one TypeScript web UI for
   - `GET /mcp/prompts` (`McpPromptController`) – lists MCP prompts from the connected `proposal-mcp` client; requires `X-User-Id`.
   - `POST /mcp/prompts/{name}` (`McpPromptController`) – renders a prompt with optional `arguments` map; requires `X-User-Id`.
 - **Spring AI Configuration (`AssistantConfiguration`)**:
-  - `proposalAssistantChatClient`: uses `AssistantConstants.ASSISTANT_SYSTEM_PROMPT`, `SafeGuardAdvisor`, Modular RAG `RetrievalAugmentationAdvisor` (`RewriteQueryTransformer` + `VectorStoreDocumentRetriever` + `ContextualQueryAugmenter` with `<data>` delimiters and `allowEmptyContext(true)`), `ToolIterationLoggingAdvisor` (order inside `ToolCallingAdvisor`; emits optional `ToolEventBridge` progress for `/ask/stream`), JDBC session memory (`SessionService` from `spring-ai-starter-model-session-jdbc`, `SessionAdvisors` with `EventFilter.lastN(20)` at `ToolCallingAdvisor.DEFAULT_ORDER + 100` so memory stays inside the tool loop, scoped by `SessionAdvisors.session(chatId)`), and `SyncMcpToolCallbackProvider` via `defaultTools`. `createProposal` and `updateProposal` require human confirmation via `spring.ai.tools.confirmation.tools` plus a `ToolCallConfirmationPolicy` bean.
-  - `summarizeClient`: uses `AssistantConstants.SUMMARY_SYSTEM_PROMPT` to generate short chat titles (max 60 characters).
+  - `proposalAssistantChatClient`: uses `AssistantConstants.ASSISTANT_SYSTEM_PROMPT`, `SafeGuardAdvisor`, `ClientMemoryAdvisor` (injects recent `advisor_memory` facts in `<memory>` tags), Modular RAG `RetrievalAugmentationAdvisor` (`RewriteQueryTransformer` + `VectorStoreDocumentRetriever` + `ContextualQueryAugmenter` with `<data>` delimiters and `allowEmptyContext(true)`), `ToolIterationLoggingAdvisor` (order inside `ToolCallingAdvisor`; emits optional `ToolEventBridge` progress for `/ask/stream`), JDBC session memory (`SessionService` from `spring-ai-starter-model-session-jdbc`, `SessionAdvisors` with `EventFilter.lastN(20)` at `ToolCallingAdvisor.DEFAULT_ORDER + 100` so memory stays inside the tool loop, scoped by `SessionAdvisors.session(chatId)`), and `SyncMcpToolCallbackProvider` via `defaultTools`. `createProposal` and `updateProposal` require human confirmation via `spring.ai.tools.confirmation.tools` plus a `ToolCallConfirmationPolicy` bean.
+  - `summarizeClient` / `suggestClient` / RAG rewrite: may use `assistant.utility.model` (`ASSISTANT_UTILITY_MODEL`) via per-client `ChatOptions` on the same `ChatModel` bean.
   - `proposalDraftChatClient`: read-only MCP tools (excludes confirmation write tools) for `POST /proposals/draft`.
-  - `proposalCritiqueChatClient` / `suggestClient`: no-tool clients for critique and follow-up suggestion chips.
+  - `proposalCritiqueChatClient` / `rationaleWriterChatClient` / `rationaleCriticChatClient`: no-tool clients for critique and Evaluator-Optimizer rationale.
 - **Profiles**:
   - `ollama`: `llama3.2:3b` chat + `nomic-embed-text` (768 dimensions, `vector_store_small`). `spring.ai.model.audio.transcription=none`.
   - `openai`: `gpt-5-nano` chat + `text-embedding-3-small` (1536 dimensions, `vector_store_large`); Whisper transcription enabled.
@@ -57,7 +58,7 @@ This repository hosts two Spring Boot applications and one TypeScript web UI for
   - `llm-studio`: OpenAI-compatible LM Studio at `http://127.0.0.1:12345/v1` (768 dimensions, `vector_store_small`).
   - `docker`: container environment overrides (`MCP_SERVER_URL=http://mcp-server:8082/mcp`).
 - **Database Prerequisites**:
-  - Liquibase (`db/changelog/db.changelog-master.yaml`) creates `users`, `chats`, `spring_ai_chat_memory`, `ai_session`, `ai_session_index`, `ai_session_event`, `vector_store_small`, and `vector_store_large`, and loads `users.csv`. New turns are stored in `ai_session_event`. `GET /chats/{chatId}` reads that log and the older `spring_ai_chat_memory` rows.
+  - Liquibase (`db/changelog/db.changelog-master.yaml`) creates `users`, `chats`, `spring_ai_chat_memory`, `ai_session`, `ai_session_index`, `ai_session_event`, `advisor_memory`, `vector_store_small`, and `vector_store_large`, and loads `users.csv`. New turns are stored in `ai_session_event`. `GET /chats/{chatId}` reads that log and the older `spring_ai_chat_memory` rows.
   - Before first startup, create the target schema and `vector` extension in PostgreSQL:
 
   ```sql
@@ -89,13 +90,13 @@ This repository hosts two Spring Boot applications and one TypeScript web UI for
 
 Advisors use chat and a proposal builder.
 
-1. **Confirmation card.** When a chat answer ends with `pendingToolCalls`, the chat shows the tool name and the arguments. **Allow** and **Deny** send one `POST /ask/decisions` request for every call that needs confirmation. A page reload clears the card. HTTP 404 from `/ask/decisions` also clears the card.
-2. **Proposal builder.** The side panel loads clients, accounts, risks, and models from MCP REST (`/api/clients`, `/api/accounts`, `/api/risks`, `/api/models`). The advisor enters a 4-character `faId`, selects the fields, and submits. Submit calls `POST /api/proposals`. **Fill form with AI** posts to assistant `POST /proposals/draft`. **Challenge this proposal** posts to `POST /proposals/critique`. The builder does not remove an open confirmation card.
+1. **Confirmation card.** When a chat answer ends with `pendingToolCalls`, the chat shows the tool name and the arguments. **Allow** and **Deny** send one `POST /ask/decisions` request for every call that needs confirmation. An optional deny note is stored in long-term advisor memory. A page reload clears the card. HTTP 404 from `/ask/decisions` also clears the card.
+2. **Proposal builder.** The side panel loads clients, accounts, risks, and models from MCP REST (`/api/clients`, `/api/accounts`, `/api/risks`, `/api/models`). The advisor enters a 4-character `faId`, selects the fields, and submits. Submit calls `POST /api/proposals`. **Fill form with AI** posts to assistant `POST /proposals/draft`. **Challenge this proposal** posts to `POST /proposals/critique`. **Generate rationale** posts to `POST /proposals/rationale`. The builder does not remove an open confirmation card.
 3. **Chat.** Chat stays available for questions and recommendations. Completed answers may show suggestion chips that send the next message and compact RAG source chips from retrieved documents. MCP quick-prompt chips (from `GET /mcp/prompts`) fill the composer with a rendered prompt. During `/ask/stream`, the bubble shows live tool progress (`Calling \`getAccountsByClient\`…`). A **Stop** button aborts the fetch and cancels the backend stream; partial streamed text is kept. **Attach** uploads images/PDFs via `POST /ask/multimodal`. **Mic** uses the browser Web Speech API to fill the composer (no auto-send).
 
 MCP tools and the assistant confirmation policy stay in place.
 
-Spec and backlog: [docs/roadmap.md](./docs/roadmap.md) (P00–P06 are DONE).
+Spec and backlog: [docs/roadmap.md](./docs/roadmap.md) (P00–P07 are DONE).
 
 ## Coding Conventions
 

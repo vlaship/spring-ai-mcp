@@ -17,7 +17,7 @@ Demo workspace showcasing AI-assisted workflows for **Finance Proposal Assistant
 
 | Folder | Description |
 | --- | --- |
-| `assistant/` | Spring Boot assistant service (`proposal-assistant-service`) with chat, draft/critique, multimodal, and embedding APIs (`/ask`, `/ask/stream`, `/ask/multimodal`, `/ask/decisions`, `/transcribe`, `/proposals/draft`, `/proposals/critique`, `/users`, `/chats`, `GET|POST|DELETE /embeddings`) |
+| `assistant/` | Spring Boot assistant service (`proposal-assistant-service`) with chat, draft/critique/rationale, multimodal, memory, and embedding APIs (`/ask`, `/ask/stream`, `/ask/multimodal`, `/ask/decisions`, `/transcribe`, `/proposals/draft`, `/proposals/critique`, `/proposals/rationale`, `/users`, `/chats`, `GET|POST|DELETE /embeddings`) |
 | `mcp-server/` | Spring Boot MCP server (`proposal-mcp-service`) hosting proposal tools, prompts, and `/api/*` endpoints |
 | `ui/` | TypeScript web interface (`finance-proposal-ui`) with Vitest coverage gates |
 | `http/` | HTTP request samples (`ask.http`) for manual testing |
@@ -41,7 +41,7 @@ Demo workspace showcasing AI-assisted workflows for **Finance Proposal Assistant
 Advisors create proposals in two ways:
 
 1. **Confirmation card.** When chat pauses on `createProposal`, the UI shows the arguments and **Allow** / **Deny**. Those buttons call `POST /ask/decisions`.
-2. **Proposal builder.** A side panel loads clients, accounts, risks, and models from MCP REST and submits `POST /api/proposals`. Advisors can fill the form from a note (`POST /proposals/draft`) and challenge the draft (`POST /proposals/critique`).
+2. **Proposal builder.** A side panel loads clients, accounts, risks, and models from MCP REST and submits `POST /api/proposals`. Advisors can fill the form from a note (`POST /proposals/draft`), challenge the draft (`POST /proposals/critique`), and generate a client-facing rationale (`POST /proposals/rationale`).
 3. **Chat** stays available for questions and recommendations, with optional follow-up suggestion chips on completed answers. Streaming shows live MCP tool progress and a **Stop** button that aborts generation.
 
 Details for agents: [AGENTS.md – Proposal Creation UX](./AGENTS.md#proposal-creation-ux). Spec, plan, and feature backlog: [docs/roadmap.md](./docs/roadmap.md).
@@ -109,6 +109,7 @@ cd ui; npm ci; npm start
 | `POST /ask/decisions` | Allow or deny paused tool calls (`ToolCallDecisionsRequest`) |
 | `POST /proposals/draft` | Structured builder draft from a free-text note (`ProposalDraftResponse`) |
 | `POST /proposals/critique` | Structured devil's-advocate critique (`ProposalCritiqueResponse`) |
+| `POST /proposals/rationale` | Evaluator-Optimizer client-facing rationale (`ProposalRationaleResponse`) |
 | `POST /embeddings` | Asynchronously ingest documents into `VectorStore` (promotes `category` / `riskLevel` / `title`) |
 | `GET /embeddings` | List ingested document titles and metadata |
 | `DELETE /embeddings/{id}` | Delete one embedding document |

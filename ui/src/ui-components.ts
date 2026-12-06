@@ -237,6 +237,14 @@ export class UIComponents {
     });
 
     if (calls.some((call) => call.requiresConfirmation)) {
+      const note = document.createElement('textarea');
+      note.className = CSS_CLASSES.toolConfirmationNote;
+      note.rows = 2;
+      note.maxLength = 500;
+      note.placeholder = 'Optional deny note (saved to advisor memory)';
+      note.disabled = Boolean(options.isBusy);
+      card.appendChild(note);
+
       const actions = document.createElement('div');
       actions.className = CSS_CLASSES.toolConfirmationActions;
 
@@ -255,7 +263,12 @@ export class UIComponents {
       deny.textContent = 'Deny';
       deny.disabled = Boolean(options.isBusy);
       deny.addEventListener('click', () => {
-        options.onDecision?.(false);
+        const message = note.value.trim();
+        if (message) {
+          options.onDecision?.(false, message);
+        } else {
+          options.onDecision?.(false);
+        }
       });
 
       actions.appendChild(allow);

@@ -97,6 +97,26 @@ export interface ProposalCritiqueResponse {
   readonly clientQuestions?: readonly string[] | null;
 }
 
+export interface ProposalRationaleRequest {
+  readonly faId?: string | null;
+  readonly clientId?: string | null;
+  readonly clientName?: string | null;
+  readonly accountIds?: readonly string[] | null;
+  readonly riskId?: string | null;
+  readonly riskName?: string | null;
+  readonly modelId?: string | null;
+  readonly currency?: string | null;
+  readonly amount?: number | null;
+  readonly note?: string | null;
+}
+
+export interface ProposalRationaleResponse {
+  readonly rationale: string;
+  readonly evaluationStatus: string;
+  readonly feedback?: string | null;
+  readonly revised: boolean;
+}
+
 export interface ToolCallDecisionInput {
   readonly key: string;
   readonly allow: boolean;
@@ -223,7 +243,7 @@ export interface RenderOptions {
   readonly pendingToolCalls?: readonly PendingToolCall[];
   readonly suggestions?: readonly string[];
   readonly citations?: readonly RagCitation[];
-  readonly onDecision?: (allow: boolean) => void;
+  readonly onDecision?: (allow: boolean, message?: string) => void;
   readonly onSuggestion?: (suggestion: string) => void;
   readonly isBusy?: boolean;
 }

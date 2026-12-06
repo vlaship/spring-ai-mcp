@@ -448,8 +448,8 @@ class App {
       suggestions: stateManager.getSuggestions(key),
       citations: stateManager.getCitations(key),
       isBusy: stateManager.getState().isSending,
-      onDecision: (allow: boolean) => {
-        void this.handleToolDecision(allow);
+      onDecision: (allow: boolean, message?: string) => {
+        void this.handleToolDecision(allow, message);
       },
       onSuggestion: (suggestion: string) => {
         void this.handleSuggestion(suggestion);
@@ -472,9 +472,9 @@ class App {
     await this.handleMessageSubmit();
   }
 
-  private async handleToolDecision(allow: boolean): Promise<void> {
+  private async handleToolDecision(allow: boolean, message?: string): Promise<void> {
     try {
-      const decision = chatService.decideToolCalls(allow);
+      const decision = chatService.decideToolCalls(allow, message);
       this.renderActiveChat();
       await decision;
     } catch (error) {

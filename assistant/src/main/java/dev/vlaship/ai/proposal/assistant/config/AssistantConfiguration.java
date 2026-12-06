@@ -1,7 +1,9 @@
 package dev.vlaship.ai.proposal.assistant.config;
 
 import dev.vlaship.ai.proposal.assistant.AssistantConstants;
+import dev.vlaship.ai.proposal.assistant.model.AdvisorMemory;
 import dev.vlaship.ai.proposal.assistant.model.Chat;
+import dev.vlaship.ai.proposal.assistant.service.AdvisorMemoryService;
 import com.fasterxml.uuid.Generators;
 import com.fasterxml.uuid.NoArgGenerator;
 
@@ -56,12 +58,14 @@ public class AssistantConfiguration {
             SyncMcpToolCallbackProvider syncMcpToolCallbackProvider,
             RetrievalAugmentationAdvisor retrievalAugmentationAdvisor,
             SafeGuardAdvisor safeGuardAdvisor,
+            ClientMemoryAdvisor clientMemoryAdvisor,
             SessionService sessionService,
             ToolIterationLoggingAdvisor toolIterationLoggingAdvisor,
             ChatClient.Builder builder
     ) {
         var advisors = new ArrayList<Advisor>();
         advisors.add(safeGuardAdvisor);
+        advisors.add(clientMemoryAdvisor);
         advisors.add(retrievalAugmentationAdvisor);
         advisors.add(toolIterationLoggingAdvisor);
         // Keep session memory inside the Tool Calling loop so prior tool rounds
@@ -86,6 +90,11 @@ public class AssistantConfiguration {
         return new ToolIterationLoggingAdvisor(toolCallConfirmationPolicy);
     }
 
+    @Bean
+    ClientMemoryAdvisor clientMemoryAdvisor(AdvisorMemoryService advisorMemoryService) {
+        return new ClientMemoryAdvisor(advisorMemoryService);
+    }
+
     /**
      * MCP tools cannot use {@code @Tool(requiresConfirmation=true)}. Gate write tools
      * by names from {@code spring.ai.tools.confirmation.tools}, including optional
@@ -107,10 +116,8 @@ public class AssistantConfiguration {
     }
 
     @Bean("summarizeClient")
-    ChatClient summarizeClient(ChatClient.Builder builder) {
-        return builder
-                .defaultSystem(AssistantConstants.SUMMARY_SYSTEM_PROMPT)
-                .build();
+    ChatClient summarizeClient(ChatClient.Builder builder, Environment environment) {
+        return utilityChatClient(builder, environment, AssistantConstants.SUMMARY_SYSTEM_PROMPT);
     }
 
     @Bean("proposalDraftChatClient")
@@ -133,20 +140,37 @@ public class AssistantConfiguration {
                 .build();
     }
 
-    @Bean("suggestClient")
-    ChatClient suggestClient(ChatClient.Builder builder) {
+    @Bean("rationaleWriterChatClient")
+    ChatClient rationaleWriterChatClient(ChatClient.Builder builder) {
         return builder
-                .defaultSystem(AssistantConstants.SUGGEST_SYSTEM_PROMPT)
+                .defaultSystem(AssistantConstants.RATIONALE_WRITER_SYSTEM_PROMPT)
                 .build();
+    }
+
+    @Bean("rationaleCriticChatClient")
+    ChatClient rationaleCriticChatClient(ChatClient.Builder builder) {
+        return builder
+                .defaultSystem(AssistantConstants.RATIONALE_CRITIC_SYSTEM_PROMPT)
+                .build();
+    }
+
+    @Bean("suggestClient")
+    ChatClient suggestClient(ChatClient.Builder builder, Environment environment) {
+        return utilityChatClient(builder, environment, AssistantConstants.SUGGEST_SYSTEM_PROMPT);
     }
 
     @Bean
     RetrievalAugmentationAdvisor retrievalAugmentationAdvisor(
             VectorStore vectorStore,
-            ChatModel chatModel
+            ChatModel chatModel,
+            Environment environment
     ) {
         // Fresh builder with no Modular RAG advisor — avoids recursive retrieval on rewrite.
         var rewriteClientBuilder = ChatClient.builder(chatModel);
+        var utilityOptions = UtilityChatOptionsFactory.create(environment);
+        if (utilityOptions != null) {
+            rewriteClientBuilder.defaultOptions(utilityOptions);
+        }
 
         return RetrievalAugmentationAdvisor.builder()
                 .queryTransformers(RewriteQueryTransformer.builder()
@@ -180,10 +204,29 @@ public class AssistantConfiguration {
         };
     }
 
+    @Bean
+    BeforeConvertCallback<AdvisorMemory> advisorMemoryBeforeConvertCallback(NoArgGenerator uuidGenerator) {
+        return memory -> {
+            if (memory.id() == null) {
+                return memory.withId(uuidGenerator.generate());
+            }
+            return memory;
+        };
+    }
+
     static List<String> bindConfirmationTools(Environment environment) {
         return Binder.get(environment)
                 .bind("spring.ai.tools.confirmation.tools", Bindable.listOf(String.class))
                 .orElse(List.of(CREATE_PROPOSAL_TOOL));
+    }
+
+    static ChatClient utilityChatClient(ChatClient.Builder builder, Environment environment, String systemPrompt) {
+        var configured = builder.defaultSystem(systemPrompt);
+        var options = UtilityChatOptionsFactory.create(environment);
+        if (options != null) {
+            configured.defaultOptions(options);
+        }
+        return configured.build();
     }
 
     /**

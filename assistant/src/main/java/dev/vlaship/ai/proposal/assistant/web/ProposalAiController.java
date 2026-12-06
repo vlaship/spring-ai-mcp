@@ -6,6 +6,8 @@ import dev.vlaship.ai.proposal.assistant.dto.ProposalCritiqueRequest;
 import dev.vlaship.ai.proposal.assistant.dto.ProposalCritiqueResponse;
 import dev.vlaship.ai.proposal.assistant.dto.ProposalDraftRequest;
 import dev.vlaship.ai.proposal.assistant.dto.ProposalDraftResponse;
+import dev.vlaship.ai.proposal.assistant.dto.ProposalRationaleRequest;
+import dev.vlaship.ai.proposal.assistant.dto.ProposalRationaleResponse;
 import dev.vlaship.ai.proposal.assistant.service.ProposalStructuredService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -42,5 +44,13 @@ public class ProposalAiController {
             @Valid @RequestBody ProposalCritiqueRequest request
     ) {
         return ResponseEntity.ok(proposalStructuredService.critique(request));
+    }
+
+    @PostMapping("/rationale")
+    ResponseEntity<ProposalRationaleResponse> rationale(
+            @RequestHeader(USER_HEADER) @NotNull UUID userId,
+            @Valid @RequestBody ProposalRationaleRequest request
+    ) {
+        return ResponseEntity.ok(proposalStructuredService.rationale(request));
     }
 }
