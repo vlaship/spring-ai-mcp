@@ -1,15 +1,18 @@
-import type { DOMElements, RenderOptions } from './types.js';
+import type { DOMElements, McpPromptSummary, RenderOptions } from './types.js';
 import { getDOMElements, focusElement } from './dom.js';
-import { createUIComponents } from './ui-components.js';
+import { createUIComponents, defaultMcpPromptArguments, joinMcpPromptMessages } from './ui-components.js';
 import { chatService } from './chat-service.js';
 import { stateManager } from './state.js';
 import { themeManager } from './theme.js';
 import { ProposalBuilder } from './proposal-builder.js';
 import { DRAFT_CHAT_KEY } from './constants.js';
+import { fetchMcpPrompts, renderMcpPrompt } from './api.js';
 
 class App {
   private elements!: DOMElements;
   private uiComponents!: ReturnType<typeof createUIComponents>;
+  private mcpPrompts: readonly McpPromptSummary[] = [];
+  private mcpPromptLoadToken = 0;
 
   async initialize(): Promise<void> {
     try {
@@ -62,10 +65,11 @@ class App {
       if (userId) {
         stateManager.resetChatState();
         this.prepareChatPanelForUser();
-        await this.loadChats(userId);
+        await Promise.all([this.loadChats(userId), this.loadMcpPrompts(userId)]);
       } else {
         this.resetChatsView();
         this.resetChatPanel();
+        this.clearMcpPromptChips();
       }
     });
 
@@ -156,6 +160,7 @@ class App {
     this.clearAllPendingToolCalls();
     this.clearAllSuggestions();
     this.clearAllCitations();
+    this.clearMcpPromptChips();
     
     this.renderActiveChat('Choose a user, then start a new chat or open an existing one.');
     
@@ -163,6 +168,75 @@ class App {
     stateManager.setIsSending(false);
     stateManager.setIsComposingNewChat(false);
     this.updateComposerState();
+  }
+
+  private async loadMcpPrompts(userId: string): Promise<void> {
+    const token = ++this.mcpPromptLoadToken;
+    try {
+      const prompts = await fetchMcpPrompts(userId);
+      if (
+        token !== this.mcpPromptLoadToken
+        || stateManager.getState().selectedUserId !== userId
+      ) {
+        return;
+      }
+      this.mcpPrompts = prompts;
+      this.renderMcpPromptChips();
+    } catch (error) {
+      if (
+        token !== this.mcpPromptLoadToken
+        || stateManager.getState().selectedUserId !== userId
+      ) {
+        return;
+      }
+      console.error('Failed to load MCP prompts:', error);
+      this.clearMcpPromptChips();
+    }
+  }
+
+  private clearMcpPromptChips(): void {
+    this.mcpPromptLoadToken += 1;
+    this.mcpPrompts = [];
+    this.uiComponents.clearMcpPromptChips(this.elements.mcpPromptChips);
+  }
+
+  private renderMcpPromptChips(): void {
+    const busy =
+      !stateManager.getState().selectedUserId
+      || stateManager.getState().isSending
+      || this.hasAwaitingToolCall();
+    this.uiComponents.renderMcpPromptChips(this.elements.mcpPromptChips, this.mcpPrompts, {
+      disabled: busy,
+      onSelect: (prompt) => {
+        void this.handleMcpPromptClick(prompt);
+      },
+    });
+  }
+
+  private async handleMcpPromptClick(prompt: McpPromptSummary): Promise<void> {
+    const userId = stateManager.getState().selectedUserId;
+    if (!userId || stateManager.getState().isSending || this.hasAwaitingToolCall()) {
+      return;
+    }
+    try {
+      const rendered = await renderMcpPrompt(userId, prompt.name, defaultMcpPromptArguments(prompt));
+      if (
+        stateManager.getState().selectedUserId !== userId
+        || stateManager.getState().isSending
+        || this.hasAwaitingToolCall()
+      ) {
+        return;
+      }
+      const text = joinMcpPromptMessages(rendered.messages);
+      if (!text) {
+        return;
+      }
+      this.elements.messageInput.value = text;
+      this.elements.messageInput.dispatchEvent(new Event('input', { bubbles: true }));
+      focusElement(this.elements.messageInput);
+    } catch (error) {
+      console.error('Failed to render MCP prompt:', error);
+    }
   }
 
   private prepareChatPanelForUser(): void {
@@ -371,6 +445,7 @@ class App {
       this.elements.stopButton,
       chatService.isStreaming()
     );
+    this.renderMcpPromptChips();
   }
 }
 

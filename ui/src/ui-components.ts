@@ -1,4 +1,12 @@
-import type { PendingToolCall, RagCitation, User, Chat, Message, RenderOptions } from './types.js';
+import type {
+  PendingToolCall,
+  RagCitation,
+  User,
+  Chat,
+  Message,
+  RenderOptions,
+  McpPromptSummary,
+} from './types.js';
 import { CSS_CLASSES, MAX_HISTORY_MESSAGES, ANIMATION_INTERVAL_MS, PENDING_DOTS_MAX } from './constants.js';
 import { formatTimestamp, formatBubbleTimestamp, formatRole } from './utils.js';
 import { scrollToBottom } from './dom.js';
@@ -333,6 +341,69 @@ export class UIComponents {
       stopButton.disabled = !isStreaming;
     }
   }
+
+  clearMcpPromptChips(host: HTMLElement | null): void {
+    if (!host) {
+      return;
+    }
+    host.replaceChildren();
+    host.hidden = true;
+  }
+
+  renderMcpPromptChips(
+    host: HTMLElement | null,
+    prompts: readonly McpPromptSummary[],
+    options: {
+      disabled: boolean;
+      onSelect: (prompt: McpPromptSummary) => void;
+    }
+  ): void {
+    if (!host) {
+      return;
+    }
+    host.replaceChildren();
+    if (prompts.length === 0) {
+      host.hidden = true;
+      return;
+    }
+    host.hidden = false;
+    for (const prompt of prompts) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = CSS_CLASSES.mcpPromptChip;
+      button.textContent = prompt.name;
+      button.title = prompt.description?.trim() || prompt.name;
+      button.disabled = options.disabled;
+      button.addEventListener('click', () => {
+        options.onSelect(prompt);
+      });
+      host.appendChild(button);
+    }
+  }
+}
+
+export function defaultMcpPromptArguments(prompt: McpPromptSummary): Record<string, string> {
+  const args: Record<string, string> = {};
+  for (const argument of prompt.arguments ?? []) {
+    switch (argument.name) {
+      case 'faId':
+        args.faId = 'FA01';
+        break;
+      case 'clientName':
+        args.clientName = 'Client One';
+        break;
+      case 'investmentAmount':
+        args.investmentAmount = '50000';
+        break;
+      default:
+        break;
+    }
+  }
+  return args;
+}
+
+export function joinMcpPromptMessages(messages: readonly string[] | null | undefined): string {
+  return (messages ?? []).map((part) => part.trim()).filter(Boolean).join('\n\n');
 }
 
 function formatToolArguments(value: string | null): string {

@@ -21,7 +21,8 @@ export const DOM_SELECTORS = {
   stopButton: '#stopMessage',
   themeToggleButton: '#themeToggle',
   themeToggleText: '#themeToggleText',
-  proposalBuilder: '#proposalBuilder'
+  proposalBuilder: '#proposalBuilder',
+  mcpPromptChips: '#mcpPromptChips'
 } as const;
 
 export const CSS_CLASSES = {
@@ -47,5 +48,7 @@ export const CSS_CLASSES = {
   citationChips: 'citation-chips',
   citationChip: 'citation-chip',
   citationChipTitle: 'citation-chip__title',
-  citationChipSnippet: 'citation-chip__snippet'
+  citationChipSnippet: 'citation-chip__snippet',
+  mcpPromptChips: 'mcp-prompt-chips',
+  mcpPromptChip: 'mcp-prompt-chip'
 } as const;

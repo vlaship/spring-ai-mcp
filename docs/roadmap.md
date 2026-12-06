@@ -11,7 +11,7 @@ This file holds all plans for the assistant:
 
 ## Part 1. Spring AI and MCP feature backlog
 
-**Status:** P00–P04 are `DONE`. P05–P09 are an idea backlog.  
+**Status:** P00–P05 are `DONE`. P06–P09 are an idea backlog.  
 **Scope:** Pet project to explore **Spring Boot 4.2**, **Spring AI 2.1**, and **MCP (Streamable HTTP)**.
 
 ### Pet-project principles (no overengineering)
@@ -46,7 +46,7 @@ This file holds all plans for the assistant:
 | 1 | P02 | Agent transparency and stream UX | Custom `StreamAdvisor`, NDJSON tool events, stream cancel | DONE | S |
 | 2 | P03 | PostgreSQL persistence, validation, Text-to-SQL, and guardrails | `mcp-server` JDBC + `@McpTool` rules + `queryData` + `SafeGuardAdvisor` | DONE | M |
 | 2 | P04 | Modular RAG and inline citations | `RetrievalAugmentationAdvisor`, `RewriteQueryTransformer`, `Filter.Expression` | DONE | M |
-| 3 | P05 | Full MCP protocol showcase | `@McpResource`, `@McpPrompt` UI, `@McpComplete`, `@McpSampling`, `@McpElicitation` | IDEA | M |
+| 3 | P05 | Full MCP protocol showcase | `@McpResource`, `@McpPrompt` UI, `@McpComplete`, `@McpSampling`, `@McpElicitation` | DONE | M |
 | 3 | P06 | Multimodal input and voice | `UserMessage` `Media`, Tika PDF reader, `TranscriptionModel` / Web Speech | IDEA | M |
 | 4 | P07 | Agentic workflows and client memory | Evaluator-Optimizer loop, model routing, custom memory `Advisor` | IDEA | M |
 | 4 | P08 | Spring AI Evaluators and GenAI observability | `RelevancyEvaluator`, `FactCheckingEvaluator`, Micrometer `gen_ai.*` + OTel | IDEA | S |
@@ -791,3 +791,80 @@ The assistant still uses starter `QuestionAnswerAdvisor`. Practice Spring AI 2.1
 
 **Files:**
 - Modify: `AGENTS.md`, `README.md`, `docs/roadmap.md` (status `DONE` after review LGTM)
+
+---
+
+### P05. Full MCP protocol showcase
+
+#### P05 spec
+
+**Date:** 2026-12-05  
+**Status:** DONE
+
+##### Intent
+
+The project already uses `@McpTool` and `@McpPrompt`. Practice the rest of Spring AI 2.1 MCP: tool hints, prompt listing in the UI, resources with completion, and server→client sampling/elicitation experiments.
+
+##### Goals
+
+- Add `readOnlyHint` / `destructiveHint` / `idempotentHint` on every `@McpTool` in `McpTools`.
+- Expose `GET /mcp/prompts` and `POST /mcp/prompts/{name}` on `assistant` (via `McpSyncClient`) and render quick-prompt buttons in the UI.
+- Publish `@McpResource` URIs `proposal://models/{modelId}` and `proposal://guidelines/suitability` with `@McpComplete` for model ids and prompt `faId`.
+- Add experimental tools that call `McpSyncRequestContext.elicit(...)` / `sample(...)`, plus assistant `@McpElicitation` / `@McpSampling` handlers for connection `proposal-mcp`.
+
+##### Non-goals
+
+- Interactive elicitation UI (demo handler accepts defaults: currency USD, horizon 5 years).
+- Modern MCP protocol migration (`STREAMABLE` stays).
+- Changing confirmation policy or existing REST `/api/*` contracts beyond additive endpoints.
+
+##### Constraints
+
+- Keep `/ask`, `/ask/stream`, `/ask/decisions`, `/api/*`, and tests green.
+- Keep server protocol `STREAMABLE` (not `MODERN`): server tools may use `McpSyncRequestContext.elicit` / `sample`.
+- Client annotation scanner stays enabled (`spring.ai.mcp.client.annotation-scanner.enabled=true` default).
+- Sampling/elicitation tools fail soft when the client capability is missing.
+- Follow ASD-STE100 / УТР in docs; do not add `Co-authored-by` trailers.
+
+##### Design
+
+1. **AI-0501** – Annotate tools; `McpPromptService` lists/gets prompts through `CloseableMcpSyncClients`; UI chips fill the composer.
+2. **AI-0502** – `McpResources` + `McpCompletions` on `mcp-server`; fact sheets from JDBC models; static suitability text.
+3. **AI-0503** – `collectInvestmentPreferences` (elicit) and `generateProposalSummary` (sample) tools; `ProposalMcpClientHandlers` on `assistant`.
+
+---
+
+#### P05 implementation plan
+
+> **Workspace skills:** `.agents/skills/mcp-tool-authoring/SKILL.md`; `.agents/skills/ui-test-suite/SKILL.md` for UI tests.
+
+**Architecture:** Extend `mcp-server` annotations (`McpTools`, `McpResources`, `McpCompletions`). Add assistant MCP prompt REST + client handlers. Add UI quick-prompt chips.
+
+##### Global Constraints
+
+- Confirmation write tools stay gated by `spring.ai.tools.confirmation.tools`.
+- Do not wipe open confirmation cards when applying a quick prompt.
+- Keep `cd mcp-server; mvn clean test`, `cd assistant; mvn clean test`, and UI gates green.
+
+##### Review Focus
+
+- Tool hints match read vs write semantics.
+- Prompt list comes from MCP client, not a hardcoded UI list.
+- Resources resolve known model ids; completion filters by prefix.
+- Sampling/elicitation handlers use `clients = "proposal-mcp"`.
+
+###### Task 1: Tool hints + prompt API + UI chips
+
+**Files:** `McpTools.java`, assistant `McpPromptService` / controller / DTOs, `ui/` types + api + components + tests.
+
+###### Task 2: Resources + completions
+
+**Files:** `McpResources.java`, `McpCompletions.java`, `ProposalRepository`/`ProposalService` model lookup, mcp-server tests.
+
+###### Task 3: Sampling + elicitation experiments
+
+**Files:** new MCP tools + DTOs on mcp-server; `ProposalMcpClientHandlers` on assistant; system prompt note; tests.
+
+###### Task 4: Docs
+
+**Files:** `AGENTS.md`, `README.md`, `docs/roadmap.md` (`DONE` after LGTM).

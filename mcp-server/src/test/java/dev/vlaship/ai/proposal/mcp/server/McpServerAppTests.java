@@ -7,7 +7,10 @@ import dev.vlaship.ai.proposal.mcp.server.dto.CreateProposalRequest;
 import dev.vlaship.ai.proposal.mcp.server.dto.RiskRequest;
 import dev.vlaship.ai.proposal.mcp.server.dto.SecurityRequest;
 import dev.vlaship.ai.proposal.mcp.server.dto.UpdateProposalRequest;
+import dev.vlaship.ai.proposal.mcp.server.mcp.McpCompletions;
 import dev.vlaship.ai.proposal.mcp.server.mcp.McpPrompts;
+import dev.vlaship.ai.proposal.mcp.server.mcp.McpProtocolTools;
+import dev.vlaship.ai.proposal.mcp.server.mcp.McpResources;
 import dev.vlaship.ai.proposal.mcp.server.mcp.McpTools;
 import dev.vlaship.ai.proposal.mcp.server.support.PostgresTestcontainers;
 import org.junit.jupiter.api.Test;
@@ -32,12 +35,24 @@ class McpServerAppTests extends PostgresTestcontainers {
     private McpPrompts mcpPrompts;
 
     @Autowired
+    private McpResources mcpResources;
+
+    @Autowired
+    private McpCompletions mcpCompletions;
+
+    @Autowired
+    private McpProtocolTools mcpProtocolTools;
+
+    @Autowired
     private Environment environment;
 
     @Test
     void contextLoadsAndRegistersMcpBeans() {
         assertThat(mcpTools).isNotNull();
         assertThat(mcpPrompts).isNotNull();
+        assertThat(mcpResources).isNotNull();
+        assertThat(mcpCompletions).isNotNull();
+        assertThat(mcpProtocolTools).isNotNull();
         assertThat(environment.getProperty("spring.threads.virtual.enabled")).isEqualTo("true");
     }
 

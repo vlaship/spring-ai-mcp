@@ -40,6 +40,8 @@ This repository hosts two Spring Boot applications and one TypeScript web UI for
   - `GET /users` (`ChatDirectoryController`) – lists demo financial advisors.
   - `GET /chats` (`ChatDirectoryController`) – lists chat summaries for `X-User-Id`.
   - `GET /chats/{chatId}` (`ChatDirectoryController`) – returns message history for `X-User-Id` and `chatId`.
+  - `GET /mcp/prompts` (`McpPromptController`) – lists MCP prompts from the connected `proposal-mcp` client; requires `X-User-Id`.
+  - `POST /mcp/prompts/{name}` (`McpPromptController`) – renders a prompt with optional `arguments` map; requires `X-User-Id`.
 - **Spring AI Configuration (`AssistantConfiguration`)**:
   - `proposalAssistantChatClient`: uses `AssistantConstants.ASSISTANT_SYSTEM_PROMPT`, `SafeGuardAdvisor`, Modular RAG `RetrievalAugmentationAdvisor` (`RewriteQueryTransformer` + `VectorStoreDocumentRetriever` + `ContextualQueryAugmenter` with `<data>` delimiters and `allowEmptyContext(true)`), `ToolIterationLoggingAdvisor` (order inside `ToolCallingAdvisor`; emits optional `ToolEventBridge` progress for `/ask/stream`), JDBC session memory (`SessionService` from `spring-ai-starter-model-session-jdbc`, `SessionAdvisors` with `EventFilter.lastN(20)` at `ToolCallingAdvisor.DEFAULT_ORDER + 100` so memory stays inside the tool loop, scoped by `SessionAdvisors.session(chatId)`), and `SyncMcpToolCallbackProvider` via `defaultTools`. `createProposal` and `updateProposal` require human confirmation via `spring.ai.tools.confirmation.tools` plus a `ToolCallConfirmationPolicy` bean.
   - `summarizeClient`: uses `AssistantConstants.SUMMARY_SYSTEM_PROMPT` to generate short chat titles (max 60 characters).
@@ -68,8 +70,10 @@ This repository hosts two Spring Boot applications and one TypeScript web UI for
 - **Artifact & Port**: `proposal-mcp-service` on port `8082` (`SERVER_PORT` override supported).
 - **Transport**: MCP **Streamable HTTP** (`spring.ai.mcp.server.protocol=STREAMABLE`, default endpoint `/mcp`, `tool-change-notification=true`, `spring.threads.virtual.enabled=true`) via `spring-ai-starter-mcp-server-webmvc`. `assistant/src/main/resources/application.yml` connects via `spring.ai.mcp.client.streamable-http.connections.proposal-mcp.url` with `spring.ai.mcp.client.request-timeout` (`MCP_CLIENT_REQUEST_TIMEOUT`, default `30s`).
 - **Database**: Shares the Compose `postgres` service. Liquibase loads schema `${MCP_DB_SCHEMA:mcp}` with CSV seed data for clients, accounts, risks, models, and securities. Created proposals are persisted.
-- **MCP Tools (`McpTools`)**: `getClientsByFaId`, `getAccountsByClient`, `getRisksByClient`, `getModelsByRisk`, `validateProposal`, `calculateMetrics`, `queryData`, `getProposal`, `listProposals`, `createProposal`, `updateProposal` using `org.springframework.ai.mcp.annotation.@McpTool` and `@McpToolParam`. Each tool returns `McpToolResult<T>` (`success`, `data`, or `McpToolError(code, message, hint)`) for structured error handling. `queryData` is SELECT-only over `v_clients` / `v_accounts` / `v_proposals`.
-- **MCP Prompts (`McpPrompts`)**: `get-client-accounts`, `create-investment-proposal`, `analyze-client-risk`, `list-all-clients` using `@McpPrompt` and `@McpArg`.
+- **MCP Tools (`McpTools`, `McpProtocolTools`)**: `getClientsByFaId`, `getAccountsByClient`, `getRisksByClient`, `getModelsByRisk`, `validateProposal`, `calculateMetrics`, `queryData`, `getProposal`, `listProposals`, `createProposal`, `updateProposal`, plus experimental `collectInvestmentPreferences` (elicitation) and `generateProposalSummary` (sampling). Tools use `@McpTool` / `@McpToolParam` with `readOnlyHint` / `destructiveHint` / `idempotentHint`. Each tool returns `McpToolResult<T>` (`success`, `data`, or `McpToolError(code, message, hint)`). `queryData` is SELECT-only over `v_clients` / `v_accounts` / `v_proposals`.
+- **MCP Prompts (`McpPrompts`)**: `get-client-accounts`, `create-investment-proposal`, `analyze-client-risk`, `list-all-clients` using `@McpPrompt` and `@McpArg`, with `@McpComplete` for `faId` / related args.
+- **MCP Resources (`McpResources`)**: `proposal://models/{modelId}` fact sheets and `proposal://guidelines/suitability`, with `@McpComplete` for model ids.
+- **Assistant MCP client handlers**: `ProposalMcpClientHandlers` registers `@McpSampling` / `@McpElicitation` for connection `proposal-mcp` (demo defaults: currency `USD`, horizon `5` years).
 - **REST API & Swagger**: `ProposalController` exposes `/api/clients`, `/api/accounts`, `/api/risks`, `/api/models`, `/api/proposals` (POST create, GET list by `clientId`, GET by id, PUT update); Swagger UI is at `/swagger-ui.html`.
 
 ## Web UI (`ui/`)
@@ -85,11 +89,11 @@ Advisors use chat and a proposal builder.
 
 1. **Confirmation card.** When a chat answer ends with `pendingToolCalls`, the chat shows the tool name and the arguments. **Allow** and **Deny** send one `POST /ask/decisions` request for every call that needs confirmation. A page reload clears the card. HTTP 404 from `/ask/decisions` also clears the card.
 2. **Proposal builder.** The side panel loads clients, accounts, risks, and models from MCP REST (`/api/clients`, `/api/accounts`, `/api/risks`, `/api/models`). The advisor enters a 4-character `faId`, selects the fields, and submits. Submit calls `POST /api/proposals`. **Fill form with AI** posts to assistant `POST /proposals/draft`. **Challenge this proposal** posts to `POST /proposals/critique`. The builder does not remove an open confirmation card.
-3. **Chat.** Chat stays available for questions and recommendations. Completed answers may show suggestion chips that send the next message and compact RAG source chips from retrieved documents. During `/ask/stream`, the bubble shows live tool progress (`Calling \`getAccountsByClient\`…`). A **Stop** button aborts the fetch and cancels the backend stream; partial streamed text is kept.
+3. **Chat.** Chat stays available for questions and recommendations. Completed answers may show suggestion chips that send the next message and compact RAG source chips from retrieved documents. MCP quick-prompt chips (from `GET /mcp/prompts`) fill the composer with a rendered prompt. During `/ask/stream`, the bubble shows live tool progress (`Calling \`getAccountsByClient\`…`). A **Stop** button aborts the fetch and cancels the backend stream; partial streamed text is kept.
 
 MCP tools and the assistant confirmation policy stay in place.
 
-Spec and backlog: [docs/roadmap.md](./docs/roadmap.md) (P00–P04 are DONE).
+Spec and backlog: [docs/roadmap.md](./docs/roadmap.md) (P00–P05 are DONE).
 
 ## Coding Conventions
 
