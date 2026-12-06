@@ -17,7 +17,7 @@ Demo workspace showcasing AI-assisted workflows for **Finance Proposal Assistant
 
 | Folder | Description |
 | --- | --- |
-| `assistant/` | Spring Boot assistant service (`proposal-assistant-service`) with chat, draft/critique, and embedding APIs (`/ask`, `/ask/stream`, `/ask/decisions`, `/proposals/draft`, `/proposals/critique`, `/users`, `/chats`, `GET|POST|DELETE /embeddings`) |
+| `assistant/` | Spring Boot assistant service (`proposal-assistant-service`) with chat, draft/critique, multimodal, and embedding APIs (`/ask`, `/ask/stream`, `/ask/multimodal`, `/ask/decisions`, `/transcribe`, `/proposals/draft`, `/proposals/critique`, `/users`, `/chats`, `GET|POST|DELETE /embeddings`) |
 | `mcp-server/` | Spring Boot MCP server (`proposal-mcp-service`) hosting proposal tools, prompts, and `/api/*` endpoints |
 | `ui/` | TypeScript web interface (`finance-proposal-ui`) with Vitest coverage gates |
 | `http/` | HTTP request samples (`ask.http`) for manual testing |
@@ -104,6 +104,8 @@ cd ui; npm ci; npm start
 | `GET /chats/{chatId}` | Get chat message history |
 | `GET /ask?question=...&chatId=...&ragFilter=...` | Send question to assistant; optional Modular RAG metadata filter; may return `pendingToolCalls`, `suggestions`, or `citations` |
 | `GET /ask/stream?question=...&chatId=...&ragFilter=...` | Stream assistant response as NDJSON; may emit `toolEvent` progress; final event may include `pendingToolCalls`, `suggestions`, or `citations` |
+| `POST /ask/multimodal` | Multipart NDJSON stream with optional image/PDF files (images as Spring AI `Media`; PDFs via Tika `<data>` text) |
+| `POST /transcribe` | Optional audio transcription (`TranscriptionModel`; openai profile) |
 | `POST /ask/decisions` | Allow or deny paused tool calls (`ToolCallDecisionsRequest`) |
 | `POST /proposals/draft` | Structured builder draft from a free-text note (`ProposalDraftResponse`) |
 | `POST /proposals/critique` | Structured devil's-advocate critique (`ProposalCritiqueResponse`) |

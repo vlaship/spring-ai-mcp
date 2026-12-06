@@ -5,14 +5,25 @@ import { chatService } from './chat-service.js';
 import { stateManager } from './state.js';
 import { themeManager } from './theme.js';
 import { ProposalBuilder } from './proposal-builder.js';
-import { DRAFT_CHAT_KEY } from './constants.js';
+import { DRAFT_CHAT_KEY, MAX_CHAT_ATTACHMENTS } from './constants.js';
 import { fetchMcpPrompts, renderMcpPrompt } from './api.js';
+import {
+  filterAcceptedAttachments,
+  renderAttachmentChips,
+} from './chat-attachments.js';
+import {
+  appendTranscript,
+  applyMicAvailability,
+  VoiceInputController,
+} from './voice-input.js';
 
 class App {
   private elements!: DOMElements;
   private uiComponents!: ReturnType<typeof createUIComponents>;
   private mcpPrompts: readonly McpPromptSummary[] = [];
   private mcpPromptLoadToken = 0;
+  private pendingFiles: File[] = [];
+  private voiceInput!: VoiceInputController;
 
   async initialize(): Promise<void> {
     try {
@@ -21,6 +32,17 @@ class App {
         this.elements.chatList,
         this.elements.chatCount,
         this.elements.chatHistory
+      );
+      this.voiceInput = new VoiceInputController(
+        () => this.elements.micButton,
+        (transcript) => {
+          this.elements.messageInput.value = appendTranscript(
+            this.elements.messageInput.value,
+            transcript
+          );
+          this.updateComposerState();
+        },
+        () => this.updateComposerState()
       );
 
       this.initializeTheme();
@@ -59,6 +81,8 @@ class App {
       const userId = target.value || null;
 
       chatService.stopStreaming();
+      this.stopVoiceInput();
+      this.clearPendingFiles();
       stateManager.setSelectedUserId(userId);
       this.elements.newChatButton.disabled = !userId;
 
@@ -117,6 +141,59 @@ class App {
       chatService.stopStreaming();
       this.updateComposerState();
     });
+
+    this.elements.attachButton?.addEventListener('click', () => {
+      this.elements.fileInput?.click();
+    });
+
+    this.elements.fileInput?.addEventListener('change', () => {
+      const selected = Array.from(this.elements.fileInput?.files ?? []);
+      this.addPendingFiles(selected);
+      if (this.elements.fileInput) {
+        this.elements.fileInput.value = '';
+      }
+    });
+
+    this.elements.micButton?.addEventListener('click', () => {
+      this.toggleVoiceInput();
+    });
+
+    this.setupVoiceInputAvailability();
+  }
+
+  private setupVoiceInputAvailability(): void {
+    applyMicAvailability(this.elements.micButton);
+  }
+
+  private addPendingFiles(files: readonly File[]): void {
+    this.pendingFiles = filterAcceptedAttachments(this.pendingFiles, files);
+    this.renderAttachmentChips();
+    this.updateComposerState();
+  }
+
+  private removePendingFile(index: number): void {
+    this.pendingFiles.splice(index, 1);
+    this.renderAttachmentChips();
+    this.updateComposerState();
+  }
+
+  private clearPendingFiles(): void {
+    this.pendingFiles = [];
+    this.renderAttachmentChips();
+  }
+
+  private renderAttachmentChips(): void {
+    renderAttachmentChips(this.elements.attachmentChips, this.pendingFiles, (index) => {
+      this.removePendingFile(index);
+    });
+  }
+
+  private toggleVoiceInput(): void {
+    this.voiceInput.toggle();
+  }
+
+  private stopVoiceInput(): void {
+    this.voiceInput?.stop();
   }
 
   private async loadUsers(): Promise<void> {
@@ -154,6 +231,8 @@ class App {
 
   private resetChatPanel(): void {
     chatService.stopStreaming();
+    this.stopVoiceInput();
+    this.clearPendingFiles();
     this.elements.chatPanelTitle.textContent = 'Select a user to get started';
     stateManager.setChatHistory(DRAFT_CHAT_KEY, []);
     stateManager.clearAllPendingAnimations();
@@ -247,6 +326,8 @@ class App {
 
   private beginNewChatSession(): void {
     chatService.beginNewChatSession();
+    this.stopVoiceInput();
+    this.clearPendingFiles();
     
     this.elements.chatPanelTitle.textContent = 'New conversation';
     this.elements.messageInput.value = '';
@@ -257,6 +338,7 @@ class App {
   }
 
   private async selectExistingChat(chat: { chatId: string; title: string | null }): Promise<void> {
+    this.stopVoiceInput();
     stateManager.setSelectedChatId(chat.chatId);
     stateManager.setIsComposingNewChat(false);
     this.elements.chatPanelTitle.textContent = chat.title || 'Untitled chat';
@@ -283,14 +365,22 @@ class App {
 
   private async handleMessageSubmit(): Promise<void> {
     const question = this.elements.messageInput.value.trim();
+    const files = [...this.pendingFiles];
     const state = stateManager.getState();
 
-    if (!question || state.isSending || this.hasAwaitingToolCall() || !chatService.canSendMessages()) {
+    if (
+      (!question && files.length === 0) ||
+      state.isSending ||
+      this.hasAwaitingToolCall() ||
+      !chatService.canSendMessages()
+    ) {
       return;
     }
 
+    this.stopVoiceInput();
     let historyKey = stateManager.getActiveHistoryKey();
     this.elements.messageInput.value = '';
+    this.clearPendingFiles();
     
     let animationId: number | null = null;
 
@@ -324,7 +414,8 @@ class App {
               this.elements.chatPanelTitle.textContent = activeChat.title || 'Untitled chat';
             }
           }
-        }
+        },
+        files
       );
 
       // Show user message and placeholder immediately (they're now in state)
@@ -436,6 +527,7 @@ class App {
   private updateComposerState(): void {
     const state = stateManager.getState();
     const canSend = chatService.canSendMessages() && !this.hasAwaitingToolCall();
+    const hasAttachments = this.pendingFiles.length > 0;
     
     this.uiComponents.updateComposerState(
       this.elements.messageInput,
@@ -443,8 +535,18 @@ class App {
       canSend,
       state.isSending,
       this.elements.stopButton,
-      chatService.isStreaming()
+      chatService.isStreaming(),
+      hasAttachments
     );
+
+    const controlsEnabled = canSend && !state.isSending;
+    if (this.elements.attachButton) {
+      this.elements.attachButton.disabled = !controlsEnabled || this.pendingFiles.length >= MAX_CHAT_ATTACHMENTS;
+    }
+    if (this.elements.micButton && !this.elements.micButton.hidden) {
+      this.elements.micButton.disabled = !controlsEnabled;
+    }
+
     this.renderMcpPromptChips();
   }
 }

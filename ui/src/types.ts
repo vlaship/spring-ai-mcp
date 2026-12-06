@@ -208,6 +208,10 @@ export interface DOMElements {
   readonly messageInput: HTMLTextAreaElement;
   readonly sendButton: HTMLButtonElement;
   readonly stopButton: HTMLButtonElement;
+  readonly attachButton: HTMLButtonElement | null;
+  readonly micButton: HTMLButtonElement | null;
+  readonly fileInput: HTMLInputElement | null;
+  readonly attachmentChips: HTMLElement | null;
   readonly themeToggleButton: HTMLButtonElement | null;
   readonly themeToggleText: HTMLElement | null;
   readonly proposalBuilder: HTMLElement | null;

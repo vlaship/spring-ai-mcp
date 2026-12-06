@@ -87,12 +87,90 @@ export interface StreamAssistantOptions {
   readonly signal?: AbortSignal;
 }
 
+export interface StreamMultimodalOptions extends StreamAssistantOptions {
+  readonly files: readonly File[];
+}
+
 export function isAbortError(error: unknown): boolean {
   if (!error || typeof error !== 'object') {
     return false;
   }
   const name = 'name' in error ? String((error as { name?: unknown }).name) : '';
   return name === 'AbortError';
+}
+
+async function* readNdjsonStream(
+  response: Response
+): AsyncGenerator<StreamEvent, void, unknown> {
+  if (!response.body) {
+    throw new ApiError('Streaming not supported in this browser.');
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+
+      if (value) {
+        buffer += decoder.decode(value, { stream: true });
+        let newlineIndex;
+        while ((newlineIndex = buffer.indexOf('\n')) >= 0) {
+          const line = buffer.slice(0, newlineIndex);
+          buffer = buffer.slice(newlineIndex + 1);
+          const trimmed = line.trim();
+          if (!trimmed) {
+            continue;
+          }
+
+          let event: StreamEvent;
+          try {
+            event = JSON.parse(trimmed);
+          } catch (parseError) {
+            console.error('Failed to parse stream chunk', parseError, trimmed);
+            continue;
+          }
+
+          if (event.error) {
+            throw new ApiError(event.error);
+          }
+
+          yield event;
+
+          if (event.done) {
+            return;
+          }
+        }
+      }
+
+      if (done) {
+        const remaining = buffer.trim();
+        if (remaining) {
+          try {
+            const event: StreamEvent = JSON.parse(remaining);
+            if (event.error) {
+              throw new ApiError(event.error);
+            }
+            yield event;
+          } catch (parseError) {
+            if (parseError instanceof ApiError) {
+              throw parseError;
+            }
+            console.error('Failed to parse final stream chunk', parseError, remaining);
+          }
+        }
+        break;
+      }
+    }
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // ignore release issues
+    }
+  }
 }
 
 export async function postToolCallDecisions(
@@ -180,70 +258,37 @@ export async function* streamAssistantResponse(
     throw new ApiError(message, response.status);
   }
 
-  if (!response.body) {
-    throw new ApiError('Streaming not supported in this browser.');
+  yield* readNdjsonStream(response);
+}
+
+export async function* streamMultimodalAssistantResponse(
+  options: StreamMultimodalOptions
+): AsyncGenerator<StreamEvent, void, unknown> {
+  const { question, userId, chatId, signal, files } = options;
+
+  const form = new FormData();
+  form.append('question', question);
+  if (chatId) {
+    form.append('chatId', chatId);
+  }
+  for (const file of files) {
+    form.append('files', file, file.name);
   }
 
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
+  const response = await fetch(`${API_BASE_URL}/ask/multimodal`, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/x-ndjson',
+      'X-User-Id': userId,
+    },
+    body: form,
+    ...(signal ? { signal } : {}),
+  });
 
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-
-      if (value) {
-        buffer += decoder.decode(value, { stream: true });
-        let newlineIndex;
-        while ((newlineIndex = buffer.indexOf('\n')) >= 0) {
-          const line = buffer.slice(0, newlineIndex);
-          buffer = buffer.slice(newlineIndex + 1);
-          const trimmed = line.trim();
-          if (!trimmed) {
-            continue;
-          }
-
-          let event: StreamEvent;
-          try {
-            event = JSON.parse(trimmed);
-          } catch (parseError) {
-            console.error('Failed to parse stream chunk', parseError, trimmed);
-            continue;
-          }
-
-          if (event.error) {
-            throw new ApiError(event.error);
-          }
-
-          yield event;
-
-          if (event.done) {
-            return;
-          }
-        }
-      }
-
-      if (done) {
-        const remaining = buffer.trim();
-        if (remaining) {
-          try {
-            const event: StreamEvent = JSON.parse(remaining);
-            if (event.error) {
-              throw new ApiError(event.error);
-            }
-            yield event;
-          } catch (parseError) {
-            console.error('Failed to parse final stream chunk', parseError, remaining);
-          }
-        }
-        break;
-      }
-    }
-  } finally {
-    try {
-      reader.releaseLock();
-    } catch (releaseError) {
-      // ignore release issues
-    }
+  if (!response.ok) {
+    const message = await tryReadError(response);
+    throw new ApiError(message, response.status);
   }
+
+  yield* readNdjsonStream(response);
 }

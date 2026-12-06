@@ -11,7 +11,7 @@ This file holds all plans for the assistant:
 
 ## Part 1. Spring AI and MCP feature backlog
 
-**Status:** P00–P05 are `DONE`. P06–P09 are an idea backlog.  
+**Status:** P00–P06 are `DONE`. P07–P09 are an idea backlog.  
 **Scope:** Pet project to explore **Spring Boot 4.2**, **Spring AI 2.1**, and **MCP (Streamable HTTP)**.
 
 ### Pet-project principles (no overengineering)
@@ -47,7 +47,7 @@ This file holds all plans for the assistant:
 | 2 | P03 | PostgreSQL persistence, validation, Text-to-SQL, and guardrails | `mcp-server` JDBC + `@McpTool` rules + `queryData` + `SafeGuardAdvisor` | DONE | M |
 | 2 | P04 | Modular RAG and inline citations | `RetrievalAugmentationAdvisor`, `RewriteQueryTransformer`, `Filter.Expression` | DONE | M |
 | 3 | P05 | Full MCP protocol showcase | `@McpResource`, `@McpPrompt` UI, `@McpComplete`, `@McpSampling`, `@McpElicitation` | DONE | M |
-| 3 | P06 | Multimodal input and voice | `UserMessage` `Media`, Tika PDF reader, `TranscriptionModel` / Web Speech | IDEA | M |
+| 3 | P06 | Multimodal input and voice | `UserMessage` `Media`, Tika PDF reader, `TranscriptionModel` / Web Speech | DONE | M |
 | 4 | P07 | Agentic workflows and client memory | Evaluator-Optimizer loop, model routing, custom memory `Advisor` | IDEA | M |
 | 4 | P08 | Spring AI Evaluators and GenAI observability | `RelevancyEvaluator`, `FactCheckingEvaluator`, Micrometer `gen_ai.*` + OTel | IDEA | S |
 | 5 | P09 | External search tool and generative UI charts | `ToolSearchToolCallingAdvisor`, `@Cacheable` external tool, inline chart specs in chat | IDEA | M |
@@ -868,3 +868,79 @@ The project already uses `@McpTool` and `@McpPrompt`. Practice the rest of Sprin
 ###### Task 4: Docs
 
 **Files:** `AGENTS.md`, `README.md`, `docs/roadmap.md` (`DONE` after LGTM).
+
+---
+
+### P06. Multimodal input and voice
+
+#### P06 spec
+
+**Date:** 2026-12-05  
+**Status:** DONE
+
+##### Intent
+
+Advisors can only send plain text in chat. Practice Spring AI `Media` attachments, `TikaDocumentReader` for PDF statements, browser Web Speech, and optional `TranscriptionModel` (openai profile).
+
+##### Goals
+
+- Upload images and PDFs with a chat question via `POST /ask/multimodal` (multipart → NDJSON `AnswerStreamEvent`, same contract as `/ask/stream`).
+- Images go on the user message as Spring AI `Media`; PDFs become Tika-extracted text inside `<data>` tags.
+- Mic button fills the composer with Web Speech API (no auto-send).
+- Optional `POST /transcribe` when `TranscriptionModel` is present (openai / Whisper).
+
+##### Non-goals
+
+- Persist binary attachments in JDBC session or chat history.
+- Change default ollama chat model to a vision model.
+- Sync twin of multimodal ask; interactive elicitation UI.
+- Assume OpenRouter exposes Whisper without verification.
+
+##### Constraints
+
+- Keep `GET /ask`, `GET /ask/stream`, `/ask/decisions`, MCP `/api/*`, and Vitest gates green.
+- Max 3 files; `image/png`, `image/jpeg`, `image/webp`, `application/pdf` only; multipart 5MB/file, 15MB/request.
+- Set `spring.ai.model.audio.transcription=none` outside the openai profile (dual openai+ollama starters default transcription to openai).
+- Image understanding needs a vision-capable chat model; PDF path works on every profile via Tika.
+- Follow ASD-STE100 / УТР in docs; do not add `Co-authored-by` trailers.
+
+##### Design
+
+1. **AI-0601** – `POST /ask/multimodal` multipart (`question`, optional `chatId`/`ragFilter`, `files`). Shared stream pipeline with `/ask/stream`. UI posts `FormData` when files are attached; text-only stays on GET `/ask/stream`.
+2. **AI-0602** – Composer mic uses Web Speech into the textarea. `POST /transcribe` is `@ConditionalOnBean(TranscriptionModel.class)`.
+
+---
+
+#### P06 implementation plan
+
+> **Workspace skills:** `.agents/skills/ui-test-suite/SKILL.md` for UI tests; keep assistant tests under `assistant/src/test`.
+
+**Architecture:** Add `spring-ai-tika-document-reader`. Factor stream pipeline in `ChatAssistantService`. Add multimodal + optional transcription controllers. Extend UI composer (attach + mic) and `api.ts` FormData NDJSON client.
+
+##### Global Constraints
+
+- Do not wipe open confirmation cards when attaching files or using the mic.
+- PDFs never sent as raw `Media`.
+- Keep `cd assistant; mvn clean test` and `cd ui; npm run type-check; npm run build:all; npm run test:ci` green.
+
+##### Review Focus
+
+- Multimodal path preserves tool events, pending confirmation, suggestions, citations, and AbortController cancel.
+- Transcription disabled outside openai profile.
+- UI hides or disables mic when Web Speech is unavailable.
+
+###### Task 1: Roadmap status + assistant multimodal stream
+
+**Files:** `docs/roadmap.md`, `assistant/pom.xml`, yml multipart/transcription defaults, `MultimodalAttachmentService`, `ChatAssistantService`, `AssistantController`, tests, `http/ask.http`.
+
+###### Task 2: Optional transcription
+
+**Files:** `TranscriptionController`, `TranscriptionResponse` DTO, openai profile enable, unit test.
+
+###### Task 3: UI attach + mic
+
+**Files:** HTML shells, `dom.ts`, `constants.ts`, `api.ts`, `chat-service.ts`, `app.ts`, `ui-components.ts`, `styles.css`, Vitest tests.
+
+###### Task 4: Docs
+
+**Files:** `AGENTS.md`, `README.md`, `docs/roadmap.md` (`DONE` after green tests / LGTM).

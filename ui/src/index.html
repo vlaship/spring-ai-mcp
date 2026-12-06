@@ -81,7 +81,21 @@
                         placeholder="Type a message and press Enter to send. Shift + Enter for a new line."
                         disabled
                 ></textarea>
+                <div id="messageAttachments" class="attachment-chips" hidden></div>
+                <input
+                        id="messageFileInput"
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,application/pdf"
+                        multiple
+                        hidden
+                />
                 <div class="message-form__actions">
+                    <button id="attachMessage" class="button button--secondary" type="button" disabled title="Attach image or PDF">
+                        Attach
+                    </button>
+                    <button id="micMessage" class="button button--secondary" type="button" disabled hidden title="Voice input">
+                        Mic
+                    </button>
                     <button id="stopMessage" class="button button--secondary" type="button" hidden disabled>
                         Stop
                     </button>

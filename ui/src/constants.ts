@@ -4,6 +4,8 @@ export const DEFAULT_MCP_BASE_URL = 'http://localhost:8082';
 export const DRAFT_CHAT_KEY = '__draft';
 export const MAX_HISTORY_MESSAGES = 40;
 export const THEME_STORAGE_KEY = 'finance-proposal-theme';
+export const MAX_CHAT_ATTACHMENTS = 3;
+export const CHAT_ATTACHMENT_ACCEPT = 'image/png,image/jpeg,image/webp,application/pdf';
 
 export const ANIMATION_INTERVAL_MS = 400;
 export const PENDING_DOTS_MAX = 3;
@@ -19,6 +21,10 @@ export const DOM_SELECTORS = {
   messageInput: '#messageInput',
   sendButton: '#sendMessage',
   stopButton: '#stopMessage',
+  attachButton: '#attachMessage',
+  micButton: '#micMessage',
+  fileInput: '#messageFileInput',
+  attachmentChips: '#messageAttachments',
   themeToggleButton: '#themeToggle',
   themeToggleText: '#themeToggleText',
   proposalBuilder: '#proposalBuilder',
@@ -50,5 +56,9 @@ export const CSS_CLASSES = {
   citationChipTitle: 'citation-chip__title',
   citationChipSnippet: 'citation-chip__snippet',
   mcpPromptChips: 'mcp-prompt-chips',
-  mcpPromptChip: 'mcp-prompt-chip'
+  mcpPromptChip: 'mcp-prompt-chip',
+  attachmentChips: 'attachment-chips',
+  attachmentChip: 'attachment-chip',
+  attachmentChipRemove: 'attachment-chip__remove',
+  micActive: 'button--mic-active'
 } as const;
