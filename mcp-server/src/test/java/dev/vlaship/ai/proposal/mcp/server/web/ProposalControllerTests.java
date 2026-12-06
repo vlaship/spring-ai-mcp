@@ -3,6 +3,7 @@ package dev.vlaship.ai.proposal.mcp.server.web;
 import dev.vlaship.ai.proposal.mcp.server.support.PostgresTestcontainers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -17,6 +18,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+@EnabledIf("dev.vlaship.ai.proposal.mcp.server.support.PostgresTestcontainers#dockerAvailable")
 @SpringBootTest
 class ProposalControllerTests extends PostgresTestcontainers {
 

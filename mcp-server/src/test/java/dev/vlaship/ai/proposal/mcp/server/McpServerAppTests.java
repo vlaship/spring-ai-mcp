@@ -11,6 +11,7 @@ import dev.vlaship.ai.proposal.mcp.server.mcp.McpPrompts;
 import dev.vlaship.ai.proposal.mcp.server.mcp.McpTools;
 import dev.vlaship.ai.proposal.mcp.server.support.PostgresTestcontainers;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.env.Environment;
@@ -20,6 +21,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@EnabledIf("dev.vlaship.ai.proposal.mcp.server.support.PostgresTestcontainers#dockerAvailable")
 @SpringBootTest
 class McpServerAppTests extends PostgresTestcontainers {
 
