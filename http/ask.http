@@ -106,6 +106,22 @@ Accept: application/json
 DELETE {{ASSISTANT_URL}}/embeddings/{{EMBEDDING_ID}}
 Accept: application/json
 
+### List MCP prompts via assistant
+GET {{ASSISTANT_URL}}/mcp/prompts
+X-User-Id: {{USER_ID}}
+Accept: application/json
+
+### Render MCP prompt list-all-clients
+POST {{ASSISTANT_URL}}/mcp/prompts/list-all-clients
+X-User-Id: {{USER_ID}}
+Content-Type: application/json
+
+{
+  "arguments": {
+    "faId": "FA01"
+  }
+}
+
 ### MCP Server REST: Get clients by FA ID
 GET {{MCP_URL}}/api/clients?faId=FA01
 Accept: application/json

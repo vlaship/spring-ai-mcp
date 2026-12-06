@@ -87,6 +87,7 @@ export const domUtils = {
         <div id="chat-panel">
           <div id="chat-panel-title">Chat</div>
           <div id="chat-history"></div>
+          <div id="mcpPromptChips" class="mcp-prompt-chips" hidden></div>
           <form id="message-form">
             <textarea id="message-input" placeholder="Type your message..."></textarea>
             <button id="stop-button" type="button" hidden disabled>Stop</button>
@@ -120,7 +121,8 @@ export const domUtils = {
       stopButton: document.getElementById('stop-button') as HTMLButtonElement,
       themeToggleButton: document.getElementById('theme-toggle-button') as HTMLButtonElement,
       themeToggleText: document.getElementById('theme-toggle-text') as HTMLElement,
-      proposalBuilder: document.getElementById('proposalBuilder')
+      proposalBuilder: document.getElementById('proposalBuilder'),
+      mcpPromptChips: document.getElementById('mcpPromptChips'),
     };
   },
 

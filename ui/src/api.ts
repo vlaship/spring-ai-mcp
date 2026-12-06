@@ -8,6 +8,8 @@ import type {
   ProposalDraftResponse,
   ProposalCritiqueRequest,
   ProposalCritiqueResponse,
+  McpPromptSummary,
+  McpPromptRenderResponse,
 } from './types.js';
 import { normalizeBaseUrl, getUIConfig, inferAssistantBaseUrl } from './utils.js';
 
@@ -129,6 +131,29 @@ export async function critiqueProposal(
       'X-User-Id': userId,
     },
     body: JSON.stringify(body),
+  });
+}
+
+export async function fetchMcpPrompts(userId: string): Promise<readonly McpPromptSummary[]> {
+  return fetchJson<McpPromptSummary[]>('/mcp/prompts', {
+    headers: {
+      'X-User-Id': userId,
+    },
+  });
+}
+
+export async function renderMcpPrompt(
+  userId: string,
+  name: string,
+  argumentsMap: Record<string, string> = {}
+): Promise<McpPromptRenderResponse> {
+  return fetchJson<McpPromptRenderResponse>(`/mcp/prompts/${encodeURIComponent(name)}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-User-Id': userId,
+    },
+    body: JSON.stringify({ arguments: argumentsMap }),
   });
 }
 

@@ -28,6 +28,7 @@ export function getDOMElements(): DOMElements {
     themeToggleButton: getOptionalElement<HTMLButtonElement>(DOM_SELECTORS.themeToggleButton),
     themeToggleText: getOptionalElement<HTMLElement>(DOM_SELECTORS.themeToggleText),
     proposalBuilder: getOptionalElement<HTMLElement>(DOM_SELECTORS.proposalBuilder),
+    mcpPromptChips: getOptionalElement<HTMLElement>(DOM_SELECTORS.mcpPromptChips),
   };
 }
 

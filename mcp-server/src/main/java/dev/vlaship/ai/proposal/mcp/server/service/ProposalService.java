@@ -62,6 +62,21 @@ public class ProposalService {
         return models.stream().map(mapper::toResponse).toList();
     }
 
+    public List<String> listModelIds() {
+        return repository.findAllModelIds();
+    }
+
+    public ModelResponse getModelById(String modelId) {
+        return repository.findModelById(modelId)
+                .map(mapper::toResponse)
+                .orElseThrow(() -> new NoSuchElementException("Model not found: " + modelId));
+    }
+
+    public String getRiskIdByModelId(String modelId) {
+        return repository.findRiskIdByModelId(modelId)
+                .orElseThrow(() -> new NoSuchElementException("Model not found: " + modelId));
+    }
+
     @Transactional
     public ProposalResponse createProposal(CreateProposalRequest req) {
         log.debug("createProposal req={}", req);

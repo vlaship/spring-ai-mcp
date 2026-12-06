@@ -49,7 +49,14 @@ public class McpTools {
     @McpTool(description = """
             Step 1 of proposal creation: retrieve clients assigned to a financial advisor.
             Call this first when the advisor provides a 4-character FA ID or asks to list their clients.
-            Returns McpToolResult with a list of clients (id and name) or a structured error.""")
+            Returns McpToolResult with a list of clients (id and name) or a structured error.""",
+            annotations = @McpTool.McpAnnotations(
+                    title = "Get clients by FA ID",
+                    readOnlyHint = true,
+                    destructiveHint = false,
+                    idempotentHint = true,
+                    openWorldHint = false
+            ))
     public McpToolResult<List<ClientResponse>> getClientsByFaId(
             @McpToolParam(description = "Required 4-character financial advisor ID, e.g. 'FA01'.")
             @Nullable String faId
@@ -69,7 +76,14 @@ public class McpTools {
     @McpTool(description = """
             Step 2 of proposal creation: list all accounts and statuses (OPEN/CLOSED) for a client.
             Call this after getClientsByFaId once the client is identified.
-            Returns McpToolResult with client accounts or a structured error.""")
+            Returns McpToolResult with client accounts or a structured error.""",
+            annotations = @McpTool.McpAnnotations(
+                    title = "Get accounts by client",
+                    readOnlyHint = true,
+                    destructiveHint = false,
+                    idempotentHint = true,
+                    openWorldHint = false
+            ))
     public McpToolResult<List<AccountResponse>> getAccountsByClient(
             @McpToolParam(description = "Required client object with non-blank id (e.g. 'C-FA01-1') and name (e.g. 'Client One').")
             @Nullable ClientRequest client
@@ -88,7 +102,14 @@ public class McpTools {
     @McpTool(description = """
             Step 3 of proposal creation: list available risk profiles for a client.
             Call this after identifying the client to see eligible risk tolerances (e.g. Conservative, Moderate, Aggressive).
-            Returns McpToolResult with risk profiles or a structured error.""")
+            Returns McpToolResult with risk profiles or a structured error.""",
+            annotations = @McpTool.McpAnnotations(
+                    title = "Get risks by client",
+                    readOnlyHint = true,
+                    destructiveHint = false,
+                    idempotentHint = true,
+                    openWorldHint = false
+            ))
     public McpToolResult<List<RiskResponse>> getRisksByClient(
             @McpToolParam(description = "Required client object with non-blank id (e.g. 'C-FA01-1') and name (e.g. 'Client One').")
             @Nullable ClientRequest client
@@ -107,7 +128,14 @@ public class McpTools {
     @McpTool(description = """
             Step 4 of proposal creation: list investment models and their securities for a selected risk profile.
             Call this after getRisksByClient once the risk profile is chosen.
-            Returns McpToolResult with investment models or a structured error.""")
+            Returns McpToolResult with investment models or a structured error.""",
+            annotations = @McpTool.McpAnnotations(
+                    title = "Get models by risk",
+                    readOnlyHint = true,
+                    destructiveHint = false,
+                    idempotentHint = true,
+                    openWorldHint = false
+            ))
     public McpToolResult<List<ModelResponse>> getModelsByRisk(
             @McpToolParam(description = "Required risk object with non-blank id (e.g. 'R2') and name (e.g. 'Moderate').")
             @Nullable RiskRequest risk
@@ -126,7 +154,14 @@ public class McpTools {
     @McpTool(description = """
             Validate a proposal draft before createProposal or updateProposal.
             Checks closed accounts, ownership, risk existence, amount, and concentration.
-            Returns McpToolResult with valid flag plus errors and warnings.""")
+            Returns McpToolResult with valid flag plus errors and warnings.""",
+            annotations = @McpTool.McpAnnotations(
+                    title = "Validate proposal",
+                    readOnlyHint = true,
+                    destructiveHint = false,
+                    idempotentHint = true,
+                    openWorldHint = false
+            ))
     public McpToolResult<ProposalValidationResponse> validateProposal(
             @McpToolParam(description = "Proposal request to validate (same shape as createProposal).")
             @Nullable CreateProposalRequest request
@@ -144,7 +179,14 @@ public class McpTools {
 
     @McpTool(description = """
             Calculate deterministic portfolio yield, volatility, and expected income in Java.
-            Pass securities and amount. Do not invent numbers in free text; use this tool.""")
+            Pass securities and amount. Do not invent numbers in free text; use this tool.""",
+            annotations = @McpTool.McpAnnotations(
+                    title = "Calculate metrics",
+                    readOnlyHint = true,
+                    destructiveHint = false,
+                    idempotentHint = true,
+                    openWorldHint = false
+            ))
     public McpToolResult<MetricsResponse> calculateMetrics(
             @McpToolParam(description = "Non-empty list of securities with id, ticker, cusip, isin.")
             @Nullable List<SecurityRequest> securities,
@@ -171,7 +213,14 @@ public class McpTools {
 
     @McpTool(description = """
             Run a read-only SELECT over views v_clients, v_accounts, or v_proposals.
-            Only SELECT is allowed. A LIMIT of at most 100 is enforced.""")
+            Only SELECT is allowed. A LIMIT of at most 100 is enforced.""",
+            annotations = @McpTool.McpAnnotations(
+                    title = "Query read-only SQL views",
+                    readOnlyHint = true,
+                    destructiveHint = false,
+                    idempotentHint = true,
+                    openWorldHint = false
+            ))
     public McpToolResult<QueryDataResponse> queryData(
             @McpToolParam(description = "SELECT statement against v_clients, v_accounts, or v_proposals.")
             @Nullable String sqlQuery
@@ -204,7 +253,14 @@ public class McpTools {
 
     @McpTool(description = """
             Retrieve one persisted proposal by id.
-            Returns McpToolResult with the proposal or a structured error.""")
+            Returns McpToolResult with the proposal or a structured error.""",
+            annotations = @McpTool.McpAnnotations(
+                    title = "Get proposal by id",
+                    readOnlyHint = true,
+                    destructiveHint = false,
+                    idempotentHint = true,
+                    openWorldHint = false
+            ))
     public McpToolResult<ProposalResponse> getProposal(
             @McpToolParam(description = "Proposal id, e.g. 'P-…'.")
             @Nullable String id
@@ -222,7 +278,14 @@ public class McpTools {
 
     @McpTool(description = """
             List persisted proposals for a client id.
-            Returns McpToolResult with proposals or a structured error.""")
+            Returns McpToolResult with proposals or a structured error.""",
+            annotations = @McpTool.McpAnnotations(
+                    title = "List proposals by client",
+                    readOnlyHint = true,
+                    destructiveHint = false,
+                    idempotentHint = true,
+                    openWorldHint = false
+            ))
     public McpToolResult<List<ProposalResponse>> listProposals(
             @McpToolParam(description = "Client id, e.g. 'C-FA01-1'.")
             @Nullable String clientId
@@ -241,7 +304,14 @@ public class McpTools {
     @McpTool(description = """
             Step 5 (final) of proposal creation: create an investment proposal for a client.
             Call validateProposal first. Requires explicit human confirmation before execution.
-            Returns McpToolResult with the created proposal or a structured error.""")
+            Returns McpToolResult with the created proposal or a structured error.""",
+            annotations = @McpTool.McpAnnotations(
+                    title = "Create proposal",
+                    readOnlyHint = false,
+                    destructiveHint = false,
+                    idempotentHint = false,
+                    openWorldHint = false
+            ))
     public McpToolResult<ProposalResponse> createProposal(
             @McpToolParam(description = "Required proposal request with valid client, non-empty accounts, valid risk, non-empty securities, and amount (non-blank currency e.g. 'USD' and positive value > 0).")
             @Nullable CreateProposalRequest request
@@ -257,7 +327,14 @@ public class McpTools {
     @McpTool(description = """
             Update an existing persisted proposal by id.
             Call validateProposal first. Requires explicit human confirmation before execution.
-            Returns McpToolResult with the updated proposal or a structured error.""")
+            Returns McpToolResult with the updated proposal or a structured error.""",
+            annotations = @McpTool.McpAnnotations(
+                    title = "Update proposal",
+                    readOnlyHint = false,
+                    destructiveHint = true,
+                    idempotentHint = true,
+                    openWorldHint = false
+            ))
     public McpToolResult<ProposalResponse> updateProposal(
             @McpToolParam(description = "Update request with proposal id plus client, accounts, risk, securities, and amount.")
             @Nullable UpdateProposalRequest request

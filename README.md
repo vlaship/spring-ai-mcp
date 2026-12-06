@@ -110,13 +110,16 @@ cd ui; npm ci; npm start
 | `POST /embeddings` | Asynchronously ingest documents into `VectorStore` (promotes `category` / `riskLevel` / `title`) |
 | `GET /embeddings` | List ingested document titles and metadata |
 | `DELETE /embeddings/{id}` | Delete one embedding document |
+| `GET /mcp/prompts` | List MCP prompts from the connected MCP server |
+| `POST /mcp/prompts/{name}` | Render an MCP prompt with optional arguments |
 
 ### MCP Server (`http://localhost:8082`)
 
 * **MCP Streamable HTTP**: `http://localhost:8082/mcp`
 * **Swagger UI**: `http://localhost:8082/swagger-ui.html`
-* **MCP Tools**: `getClientsByFaId`, `getAccountsByClient`, `getRisksByClient`, `getModelsByRisk`, `createProposal` (returning `McpToolResult<T>` with `McpToolError(code, message, hint)` on validation/execution errors)
-* **MCP Prompts**: `get-client-accounts`, `create-investment-proposal`, `analyze-client-risk`, `list-all-clients`
+* **MCP Tools**: domain tools plus `collectInvestmentPreferences` / `generateProposalSummary` (returning `McpToolResult<T>` with `McpToolError(code, message, hint)` on validation/execution errors); tools publish `readOnlyHint` / `destructiveHint` / `idempotentHint`
+* **MCP Prompts**: `get-client-accounts`, `create-investment-proposal`, `analyze-client-risk`, `list-all-clients` (with completions)
+* **MCP Resources**: `proposal://models/{modelId}`, `proposal://guidelines/suitability`
 * **REST Endpoints**: `GET /api/clients?faId=...`, `POST /api/accounts`, `POST /api/risks`, `POST /api/models`, `POST /api/proposals`
 
 ## Testing

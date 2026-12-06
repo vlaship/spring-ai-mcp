@@ -124,6 +124,42 @@ public class ProposalRepository {
         return models;
     }
 
+    public List<String> findAllModelIds() {
+        return jdbc.sql("""
+                        SELECT id
+                        FROM models
+                        ORDER BY id
+                        """)
+                .query(String.class)
+                .list();
+    }
+
+    public Optional<Model> findModelById(String modelId) {
+        var exists = jdbc.sql("""
+                        SELECT COUNT(*)
+                        FROM models
+                        WHERE id = :id
+                        """)
+                .param("id", modelId)
+                .query(Long.class)
+                .single();
+        if (exists == null || exists == 0L) {
+            return Optional.empty();
+        }
+        return Optional.of(new Model(modelId, findSecuritiesByModelId(modelId)));
+    }
+
+    public Optional<String> findRiskIdByModelId(String modelId) {
+        return jdbc.sql("""
+                        SELECT risk_id
+                        FROM models
+                        WHERE id = :id
+                        """)
+                .param("id", modelId)
+                .query(String.class)
+                .optional();
+    }
+
     public List<Security> findSecuritiesByModelId(String modelId) {
         return jdbc.sql("""
                         SELECT s.id, s.ticker, s.cusip, s.isin

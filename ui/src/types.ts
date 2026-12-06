@@ -179,6 +179,24 @@ export interface ProposalPayload {
   readonly amount: AmountPayload;
 }
 
+export interface McpPromptArgument {
+  readonly name: string;
+  readonly description?: string | null;
+  readonly required: boolean;
+}
+
+export interface McpPromptSummary {
+  readonly name: string;
+  readonly description?: string | null;
+  readonly arguments: readonly McpPromptArgument[];
+}
+
+export interface McpPromptRenderResponse {
+  readonly name: string;
+  readonly description?: string | null;
+  readonly messages: readonly string[];
+}
+
 export interface DOMElements {
   readonly userSelect: HTMLSelectElement;
   readonly chatList: HTMLElement;
@@ -193,6 +211,7 @@ export interface DOMElements {
   readonly themeToggleButton: HTMLButtonElement | null;
   readonly themeToggleText: HTMLElement | null;
   readonly proposalBuilder: HTMLElement | null;
+  readonly mcpPromptChips: HTMLElement | null;
 }
 
 export interface RenderOptions {
