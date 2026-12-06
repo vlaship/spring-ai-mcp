@@ -38,6 +38,15 @@ services:
     environment:
       - SERVER_PORT=8082
       - SPRING_PROFILES_ACTIVE=docker
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=${DB_USER}
+      - DB_PASS=${DB_PASS}
+      - DB_NAME=${DB_NAME}
+      - MCP_DB_SCHEMA=${MCP_DB_SCHEMA:-mcp}
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   assistant:
     build:

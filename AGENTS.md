@@ -39,9 +39,9 @@ This repository hosts two Spring Boot applications and one TypeScript web UI for
   - `GET /chats` (`ChatDirectoryController`) – lists chat summaries for `X-User-Id`.
   - `GET /chats/{chatId}` (`ChatDirectoryController`) – returns message history for `X-User-Id` and `chatId`.
 - **Spring AI Configuration (`AssistantConfiguration`)**:
-  - `proposalAssistantChatClient`: uses `AssistantConstants.ASSISTANT_SYSTEM_PROMPT`, `QuestionAnswerAdvisor`, `ToolIterationLoggingAdvisor` (order inside `ToolCallingAdvisor`; emits optional `ToolEventBridge` progress for `/ask/stream`), JDBC session memory (`SessionService` from `spring-ai-starter-model-session-jdbc`, `SessionAdvisors` with `EventFilter.lastN(20)` at `ToolCallingAdvisor.DEFAULT_ORDER + 100` so memory stays inside the tool loop, scoped by `SessionAdvisors.session(chatId)`), and `SyncMcpToolCallbackProvider` via `defaultTools`. `createProposal` requires human confirmation via `spring.ai.tools.confirmation.tools` plus a `ToolCallConfirmationPolicy` bean.
+  - `proposalAssistantChatClient`: uses `AssistantConstants.ASSISTANT_SYSTEM_PROMPT`, `SafeGuardAdvisor`, `QuestionAnswerAdvisor` (RAG context wrapped in `<data>`), `ToolIterationLoggingAdvisor` (order inside `ToolCallingAdvisor`; emits optional `ToolEventBridge` progress for `/ask/stream`), JDBC session memory (`SessionService` from `spring-ai-starter-model-session-jdbc`, `SessionAdvisors` with `EventFilter.lastN(20)` at `ToolCallingAdvisor.DEFAULT_ORDER + 100` so memory stays inside the tool loop, scoped by `SessionAdvisors.session(chatId)`), and `SyncMcpToolCallbackProvider` via `defaultTools`. `createProposal` and `updateProposal` require human confirmation via `spring.ai.tools.confirmation.tools` plus a `ToolCallConfirmationPolicy` bean.
   - `summarizeClient`: uses `AssistantConstants.SUMMARY_SYSTEM_PROMPT` to generate short chat titles (max 60 characters).
-  - `proposalDraftChatClient`: read-only MCP tools (excludes `createProposal`) for `POST /proposals/draft`.
+  - `proposalDraftChatClient`: read-only MCP tools (excludes confirmation write tools) for `POST /proposals/draft`.
   - `proposalCritiqueChatClient` / `suggestClient`: no-tool clients for critique and follow-up suggestion chips.
 - **Profiles**:
   - `ollama`: `llama3.2:3b` chat + `nomic-embed-text` (768 dimensions, `vector_store_small`).
@@ -59,13 +59,16 @@ This repository hosts two Spring Boot applications and one TypeScript web UI for
   CREATE EXTENSION IF NOT EXISTS vector;
   ```
 
+  - `mcp-server` creates schema `${MCP_DB_SCHEMA:mcp}` on startup before Liquibase runs.
+
 ## Proposal MCP Service (`mcp-server/`)
 
 - **Artifact & Port**: `proposal-mcp-service` on port `8082` (`SERVER_PORT` override supported).
 - **Transport**: MCP **Streamable HTTP** (`spring.ai.mcp.server.protocol=STREAMABLE`, default endpoint `/mcp`, `tool-change-notification=true`, `spring.threads.virtual.enabled=true`) via `spring-ai-starter-mcp-server-webmvc`. `assistant/src/main/resources/application.yml` connects via `spring.ai.mcp.client.streamable-http.connections.proposal-mcp.url` with `spring.ai.mcp.client.request-timeout` (`MCP_CLIENT_REQUEST_TIMEOUT`, default `30s`).
-- **MCP Tools (`McpTools`)**: `getClientsByFaId(faId)`, `getAccountsByClient(client)`, `getRisksByClient(client)`, `getModelsByRisk(risk)`, `createProposal(request)` using `org.springframework.ai.mcp.annotation.@McpTool` and `@McpToolParam`. Each tool returns `McpToolResult<T>` (`success`, `data`, or `McpToolError(code, message, hint)`) for structured error handling.
+- **Database**: Shares the Compose `postgres` service. Liquibase loads schema `${MCP_DB_SCHEMA:mcp}` with CSV seed data for clients, accounts, risks, models, and securities. Created proposals are persisted.
+- **MCP Tools (`McpTools`)**: `getClientsByFaId`, `getAccountsByClient`, `getRisksByClient`, `getModelsByRisk`, `validateProposal`, `calculateMetrics`, `queryData`, `getProposal`, `listProposals`, `createProposal`, `updateProposal` using `org.springframework.ai.mcp.annotation.@McpTool` and `@McpToolParam`. Each tool returns `McpToolResult<T>` (`success`, `data`, or `McpToolError(code, message, hint)`) for structured error handling. `queryData` is SELECT-only over `v_clients` / `v_accounts` / `v_proposals`.
 - **MCP Prompts (`McpPrompts`)**: `get-client-accounts`, `create-investment-proposal`, `analyze-client-risk`, `list-all-clients` using `@McpPrompt` and `@McpArg`.
-- **REST API & Swagger**: `ProposalController` exposes `/api/*` endpoints; Swagger UI is at `/swagger-ui.html`.
+- **REST API & Swagger**: `ProposalController` exposes `/api/clients`, `/api/accounts`, `/api/risks`, `/api/models`, `/api/proposals` (POST create, GET list by `clientId`, GET by id, PUT update); Swagger UI is at `/swagger-ui.html`.
 
 ## Web UI (`ui/`)
 
@@ -84,7 +87,7 @@ Advisors use chat and a proposal builder.
 
 MCP tools and the assistant confirmation policy stay in place.
 
-Spec and backlog: [docs/roadmap.md](./docs/roadmap.md) (P00–P02 are DONE).
+Spec and backlog: [docs/roadmap.md](./docs/roadmap.md) (P00–P03 are DONE).
 
 ## Coding Conventions
 

@@ -31,7 +31,8 @@ Demo workspace showcasing AI-assisted workflows for **Finance Proposal Assistant
 * **Financial Proposal Workflow** - Retrieve clients by 4-character FA ID, inspect accounts, evaluate risk profiles, browse investment models, and create proposals
 * **RAG Integration** - pgvector-backed retrieval (`vector_store_small` / `vector_store_large`) for financial guidelines and strategy documents
 * **Chat Memory** - JDBC-persisted conversation history (`MessageChatMemoryAdvisor`) with automatic title generation
-* **MCP Tools & Prompts** - Spring AI 2.1 `@McpTool` and `@McpPrompt` over Streamable HTTP (`/mcp`) with structured `McpToolResult`/`McpToolError` responses, virtual threads, and configurable `MCP_CLIENT_REQUEST_TIMEOUT` (default `30s`)
+* **MCP Tools & Prompts** - Spring AI 2.1 `@McpTool` and `@McpPrompt` over Streamable HTTP (`/mcp`) with structured `McpToolResult`/`McpToolError` responses, PostgreSQL-backed domain data (`MCP_DB_SCHEMA`), validation/metrics/`queryData` tools, virtual threads, and configurable `MCP_CLIENT_REQUEST_TIMEOUT` (default `30s`)
+* **Guardrails** - `SafeGuardAdvisor` plus `<data>` delimiters around RAG context on the assistant chat client
 * **Multi-Model Support** - Ollama, OpenAI, Azure OpenAI ([AZURE_OPENAI_SETUP.md](./AZURE_OPENAI_SETUP.md)), OpenRouter ([OPENROUTER_SETUP.md](./OPENROUTER_SETUP.md)), and LM Studio profiles
 * **TypeScript UI** - Modern web interface with dark/light/auto theme support
 

@@ -12,6 +12,7 @@ spring:
         # MCP tools cannot set requiresConfirmation on metadata; list names the model sees.
         tools:
           - createProposal
+          - updateProposal
     mcp:
       client:
         request-timeout: ${MCP_CLIENT_REQUEST_TIMEOUT:30s}

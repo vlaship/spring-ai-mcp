@@ -1,0 +1,5 @@
+databaseChangeLog:
+  - include:
+      file: db/changelog/changelogs/20261205-1-init-schema.yaml
+  - include:
+      file: db/changelog/changelogs/20261205-2-data-load.yaml
