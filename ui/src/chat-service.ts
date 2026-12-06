@@ -1,5 +1,14 @@
 import type { Message, PendingToolCall, ToolCallDecisionInput, ToolStreamEvent } from './types.js';
-import { ApiError, fetchUsers, fetchChats, fetchChatHistory, isAbortError, postToolCallDecisions, streamAssistantResponse } from './api.js';
+import {
+  ApiError,
+  fetchUsers,
+  fetchChats,
+  fetchChatHistory,
+  isAbortError,
+  postToolCallDecisions,
+  streamAssistantResponse,
+  streamMultimodalAssistantResponse,
+} from './api.js';
 import { stateManager } from './state.js';
 import { normalizeRole } from './utils.js';
 import { DRAFT_CHAT_KEY } from './constants.js';
@@ -60,7 +69,8 @@ export class ChatService {
   async sendMessage(
     question: string,
     onDelta?: (content: string) => void,
-    onComplete?: (chatId: string, answer: string) => void
+    onComplete?: (chatId: string, answer: string) => void,
+    files: readonly File[] = []
   ): Promise<void> {
     const state = stateManager.getState();
     
@@ -69,8 +79,9 @@ export class ChatService {
     }
 
     const historyKey = stateManager.getActiveHistoryKey();
+    const displayQuestion = formatUserMessageWithFiles(question, files);
     
-    stateManager.addMessageToHistory('user', question, historyKey);
+    stateManager.addMessageToHistory('user', displayQuestion, historyKey);
     
     stateManager.addAssistantPlaceholder(historyKey);
     stateManager.clearSuggestions(historyKey);
@@ -85,12 +96,15 @@ export class ChatService {
     let currentHistoryKey = historyKey;
 
     try {
-      const stream = streamAssistantResponse({
+      const streamOptions = {
         question,
         userId: state.selectedUserId,
         ...(state.selectedChatId && { chatId: state.selectedChatId }),
         signal: abortController.signal,
-      });
+      };
+      const stream = files.length > 0
+        ? streamMultimodalAssistantResponse({ ...streamOptions, files })
+        : streamAssistantResponse(streamOptions);
 
       for await (const event of stream) {
         const { chatId, delta, done, answer, error } = event;
@@ -305,4 +319,13 @@ function formatToolProgress(toolEvent: ToolStreamEvent, aggregatedAnswer: string
     return `${prefix}Finished \`${toolEvent.name}\`${duration}`;
   }
   return `${prefix}Calling \`${toolEvent.name}\`…`;
+}
+
+function formatUserMessageWithFiles(question: string, files: readonly File[]): string {
+  const trimmed = question.trim();
+  if (!files.length) {
+    return trimmed;
+  }
+  const labels = files.map((file) => `[file: ${file.name}]`).join(' ');
+  return trimmed ? `${trimmed}\n${labels}` : labels;
 }

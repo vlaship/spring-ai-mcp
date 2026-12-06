@@ -46,6 +46,10 @@ describe('composer Stop visibility', () => {
     expect(stopButton.hidden).toBe(true);
     expect(sendButton.hidden).toBe(false);
     expect(sendButton.disabled).toBe(false);
+
+    messageInput.value = '';
+    ui.updateComposerState(messageInput, sendButton, true, false, stopButton, false, true);
+    expect(sendButton.disabled).toBe(false);
   });
 });
 

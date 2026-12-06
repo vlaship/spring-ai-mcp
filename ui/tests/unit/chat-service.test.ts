@@ -16,18 +16,27 @@ vi.mock('../../src/api.js', async () => {
     fetchChats: vi.fn(),
     fetchChatHistory: vi.fn(),
     streamAssistantResponse: vi.fn(),
+    streamMultimodalAssistantResponse: vi.fn(),
     postToolCallDecisions: vi.fn(),
     ApiError: actual.ApiError
   };
 });
 
 // Import mocked functions
-import { fetchUsers, fetchChats, fetchChatHistory, postToolCallDecisions, streamAssistantResponse } from '../../src/api.js';
+import {
+  fetchUsers,
+  fetchChats,
+  fetchChatHistory,
+  postToolCallDecisions,
+  streamAssistantResponse,
+  streamMultimodalAssistantResponse,
+} from '../../src/api.js';
 
 const mockFetchUsers = vi.mocked(fetchUsers);
 const mockFetchChats = vi.mocked(fetchChats);
 const mockFetchChatHistory = vi.mocked(fetchChatHistory);
 const mockStreamAssistantResponse = vi.mocked(streamAssistantResponse);
+const mockStreamMultimodalAssistantResponse = vi.mocked(streamMultimodalAssistantResponse);
 const mockPostToolCallDecisions = vi.mocked(postToolCallDecisions);
 
 describe('ChatService Unit Tests', () => {
@@ -276,6 +285,27 @@ describe('ChatService Unit Tests', () => {
       
       const state = stateManager.getState();
       expect(state.isSending).toBe(false);
+    });
+
+    it('should send attachments via multimodal stream and label the user bubble', async () => {
+      const file = { name: 'holdings.png', type: 'image/png' } as File;
+      mockStreamMultimodalAssistantResponse.mockImplementation(async function* () {
+        yield { chatId: 'chat1', done: true, answer: 'Compared with R2-M1.' };
+      });
+
+      await chatService.sendMessage('Compare holdings', undefined, undefined, [file]);
+
+      expect(mockStreamMultimodalAssistantResponse).toHaveBeenCalledWith({
+        question: 'Compare holdings',
+        userId: 'user1',
+        chatId: 'chat1',
+        signal: expect.any(AbortSignal),
+        files: [file],
+      });
+      expect(mockStreamAssistantResponse).not.toHaveBeenCalled();
+
+      const history = stateManager.getHistory('chat1');
+      expect(history.some((message) => message.role === 'user' && message.content.includes('[file: holdings.png]'))).toBe(true);
     });
 
     it('should handle new chat creation during streaming', async () => {

@@ -10,6 +10,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.UUID;
 
@@ -57,5 +59,16 @@ public class AssistantController {
             @RequestParam(value = "ragFilter", required = false) String ragFilter
     ) {
         return chatAssistantService.askStream(userId, question, chatId, ragFilter);
+    }
+
+    @PostMapping(value = "/ask/multimodal", consumes = MediaType.MULTIPART_FORM_DATA_VALUE, produces = MediaType.APPLICATION_NDJSON_VALUE)
+    Flux<AnswerStreamEvent> askMultimodal(
+            @RequestHeader(USER_HEADER) @NotNull UUID userId,
+            @RequestParam(value = "question", required = false) @Nullable String question,
+            @RequestParam(value = "chatId", required = false) @Nullable UUID chatId,
+            @RequestParam(value = "ragFilter", required = false) @Nullable String ragFilter,
+            @RequestParam(value = "files", required = false) MultipartFile @Nullable [] files
+    ) {
+        return chatAssistantService.askMultimodalStream(userId, question, chatId, ragFilter, files);
     }
 }

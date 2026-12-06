@@ -18,6 +18,7 @@ import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.content.Media;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
@@ -27,6 +28,10 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.mcp.SyncMcpToolCallbackProvider;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.util.MimeTypeUtils;
 import org.springframework.ai.rag.advisor.RetrievalAugmentationAdvisor;
 import org.springframework.ai.rag.retrieval.search.VectorStoreDocumentRetriever;
 import org.springframework.ai.vectorstore.filter.Filter;
@@ -85,6 +90,9 @@ class ChatAssistantServiceTest {
     @Mock
     private SyncMcpToolCallbackProvider syncMcpToolCallbackProvider;
 
+    @Mock
+    private MultimodalAttachmentService multimodalAttachmentService;
+
     private ChatAssistantService service;
 
     @BeforeEach
@@ -97,7 +105,8 @@ class ChatAssistantServiceTest {
                 chatDirectoryService,
                 pendingToolConfirmationStore,
                 toolCallingManager,
-                syncMcpToolCallbackProvider
+                syncMcpToolCallbackProvider,
+                multimodalAttachmentService
         );
     }
 
@@ -259,6 +268,75 @@ class ChatAssistantServiceTest {
         assertThat(events.getLast().answer()).isEqualTo("Hello Advisor");
         assertThat(events.getLast().pendingToolCalls()).isNull();
         assertThat(events.getLast().suggestions()).containsExactly("Validate suitability", "Compare models");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void askMultimodalStreamAttachesImageMediaAndCompletes() {
+        var userId = UUID.randomUUID();
+        var chatId = UUID.randomUUID();
+        var existingChat = new Chat(chatId, userId, "Existing", Instant.now());
+        var image = new Media(MimeTypeUtils.IMAGE_PNG, new ByteArrayResource(new byte[]{1, 2, 3}));
+        var prepared = new MultimodalAttachmentService.PreparedMultimodalPrompt(
+                "Compare\n[file: holdings.png]",
+                "Compare\n\nAttached image: holdings.png",
+                List.of(image)
+        );
+        var file = new MockMultipartFile("files", "holdings.png", MediaType.IMAGE_PNG_VALUE, new byte[]{1, 2, 3});
+
+        when(chatDirectoryService.findChat(userId, chatId)).thenReturn(existingChat);
+        when(multimodalAttachmentService.prepare(eq("Compare"), any())).thenReturn(prepared);
+        when(proposalAssistantChatClient.prompt()
+                .user(ArgumentMatchers.<Consumer<ChatClient.PromptUserSpec>>any())
+                .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any())
+                .stream()
+                .chatResponse())
+                .thenReturn(Flux.just(textResponse("Looks like R2-M1")));
+        when(suggestClient.prompt().user(anyString()).call().entity(FollowUpSuggestions.class))
+                .thenReturn(new FollowUpSuggestions(List.of("Validate suitability")));
+
+        var events = service.askMultimodalStream(userId, "Compare", chatId, null, new MockMultipartFile[]{file})
+                .collectList()
+                .block();
+
+        assertThat(events).isNotNull();
+        assertThat(events.getLast().done()).isTrue();
+        assertThat(events.getLast().answer()).isEqualTo("Looks like R2-M1");
+        assertThat(events.getLast().suggestions()).containsExactly("Validate suitability");
+        verify(multimodalAttachmentService).prepare(eq("Compare"), any());
+    }
+
+    @Test
+    void askMultimodalStreamPdfPathHasNoMediaAndPreservesSuggestions() {
+        var userId = UUID.randomUUID();
+        var chatId = UUID.randomUUID();
+        var existingChat = new Chat(chatId, userId, "Existing", Instant.now());
+        var prepared = new MultimodalAttachmentService.PreparedMultimodalPrompt(
+                "Compare\n[file: statement.pdf]",
+                "Compare\n\n<data>\nPDF: statement.pdf\nHello\n</data>",
+                List.of()
+        );
+        var file = new MockMultipartFile("files", "statement.pdf", MediaType.APPLICATION_PDF_VALUE, new byte[]{1});
+
+        when(chatDirectoryService.findChat(userId, chatId)).thenReturn(existingChat);
+        when(multimodalAttachmentService.prepare(eq("Compare"), any())).thenReturn(prepared);
+        when(proposalAssistantChatClient.prompt()
+                .user(ArgumentMatchers.<Consumer<ChatClient.PromptUserSpec>>any())
+                .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any())
+                .stream()
+                .chatResponse())
+                .thenReturn(Flux.just(textResponse("PDF compared")));
+        when(suggestClient.prompt().user(anyString()).call().entity(FollowUpSuggestions.class))
+                .thenReturn(new FollowUpSuggestions(List.of("Explain for client")));
+
+        var events = service.askMultimodalStream(userId, "Compare", chatId, null, new MockMultipartFile[]{file})
+                .collectList()
+                .block();
+
+        assertThat(events).isNotNull();
+        assertThat(events.getLast().answer()).isEqualTo("PDF compared");
+        assertThat(events.getLast().suggestions()).containsExactly("Explain for client");
+        assertThat(prepared.hasMedia()).isFalse();
     }
 
     @Test

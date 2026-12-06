@@ -21,6 +21,7 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.content.Media;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.mcp.SyncMcpToolCallbackProvider;
 import org.springframework.ai.model.tool.ToolCallDecision;
@@ -37,6 +38,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
@@ -65,6 +67,7 @@ public class ChatAssistantService {
     private final PendingToolConfirmationStore pendingToolConfirmationStore;
     private final ToolCallingManager toolCallingManager;
     private final SyncMcpToolCallbackProvider syncMcpToolCallbackProvider;
+    private final MultimodalAttachmentService multimodalAttachmentService;
 
     public ChatAssistantService(
             @Qualifier("proposalAssistantChatClient") ChatClient proposalAssistantChatClient,
@@ -74,7 +77,8 @@ public class ChatAssistantService {
             ChatDirectoryService chatDirectoryService,
             PendingToolConfirmationStore pendingToolConfirmationStore,
             ToolCallingManager toolCallingManager,
-            SyncMcpToolCallbackProvider syncMcpToolCallbackProvider
+            SyncMcpToolCallbackProvider syncMcpToolCallbackProvider,
+            MultimodalAttachmentService multimodalAttachmentService
     ) {
         this.proposalAssistantChatClient = proposalAssistantChatClient;
         this.summarizeClient = summarizeClient;
@@ -84,6 +88,7 @@ public class ChatAssistantService {
         this.pendingToolConfirmationStore = pendingToolConfirmationStore;
         this.toolCallingManager = toolCallingManager;
         this.syncMcpToolCallbackProvider = syncMcpToolCallbackProvider;
+        this.multimodalAttachmentService = multimodalAttachmentService;
     }
 
     @Transactional
@@ -182,9 +187,6 @@ public class ChatAssistantService {
         var sanitizedQuestion = StringUtils.trimToEmpty(question);
         var resolvedChat = resolveChat(chatId, userId);
         var resolvedChatId = Objects.requireNonNull(resolvedChat.chatId());
-        var builder = new StringBuilder();
-        var lastResponse = new java.util.concurrent.atomic.AtomicReference<ChatResponse>();
-        // Unicast buffers emissions until the merge subscriber attaches (avoids multicast drops).
         Sinks.Many<ToolStreamEvent> toolSink = Sinks.many().unicast().onBackpressureBuffer();
         var toolBridge = new ToolEventBridge(toolSink);
 
@@ -197,6 +199,63 @@ public class ChatAssistantService {
                 })
                 .stream()
                 .chatResponse();
+
+        return mergeAskStream(userId, sanitizedQuestion, resolvedChat, resolvedChatId, toolSink, toolBridge, stream);
+    }
+
+    public Flux<AnswerStreamEvent> askMultimodalStream(
+            UUID userId,
+            @Nullable String question,
+            @Nullable UUID chatId,
+            @Nullable String ragFilter,
+            MultipartFile @Nullable [] files
+    ) {
+        log.debug("Processing multimodal streaming ask for userId={} chatId={}", userId, chatId);
+
+        var prepared = multimodalAttachmentService.prepare(question, files);
+        var filterExpression = parseRagFilter(ragFilter);
+        var resolvedChat = resolveChat(chatId, userId);
+        var resolvedChatId = Objects.requireNonNull(resolvedChat.chatId());
+        Sinks.Many<ToolStreamEvent> toolSink = Sinks.many().unicast().onBackpressureBuffer();
+        var toolBridge = new ToolEventBridge(toolSink);
+
+        var stream = proposalAssistantChatClient
+                .prompt()
+                .user(userSpec -> {
+                    userSpec.text(prepared.promptText());
+                    if (prepared.hasMedia()) {
+                        userSpec.media(prepared.media().toArray(Media[]::new));
+                    }
+                })
+                .advisors(spec -> {
+                    sessionAndFilter(resolvedChatId, filterExpression).accept(spec);
+                    spec.param(ToolIterationLoggingAdvisor.TOOL_EVENT_BRIDGE_KEY, toolBridge);
+                })
+                .stream()
+                .chatResponse();
+
+        return mergeAskStream(
+                userId,
+                prepared.sanitizedQuestion(),
+                resolvedChat,
+                resolvedChatId,
+                toolSink,
+                toolBridge,
+                stream
+        );
+    }
+
+    private Flux<AnswerStreamEvent> mergeAskStream(
+            UUID userId,
+            String sanitizedQuestion,
+            Chat resolvedChat,
+            UUID resolvedChatId,
+            Sinks.Many<ToolStreamEvent> toolSink,
+            ToolEventBridge toolBridge,
+            Flux<ChatResponse> stream
+    ) {
+        var builder = new StringBuilder();
+        var lastResponse = new java.util.concurrent.atomic.AtomicReference<ChatResponse>();
 
         var deltas = stream
                 .doOnNext(lastResponse::set)

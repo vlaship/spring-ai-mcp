@@ -35,6 +35,37 @@ GET {{ASSISTANT_URL}}/ask/stream?question={{QUESTION2}}
 X-User-Id: {{USER_ID}}
 Accept: application/x-ndjson
 
+### Ask with image or PDF attachments (multipart NDJSON stream)
+# Replace the file path with a local PNG/JPEG/WebP or PDF.
+POST {{ASSISTANT_URL}}/ask/multimodal
+X-User-Id: {{USER_ID}}
+Accept: application/x-ndjson
+Content-Type: multipart/form-data; boundary=boundary
+
+--boundary
+Content-Disposition: form-data; name="question"
+
+Compare these holdings with model R2-M1
+--boundary
+Content-Disposition: form-data; name="files"; filename="holdings.png"
+Content-Type: image/png
+
+< ./holdings.png
+--boundary--
+
+### Transcribe audio (openai profile only; requires TranscriptionModel bean)
+POST {{ASSISTANT_URL}}/transcribe
+X-User-Id: {{USER_ID}}
+Accept: application/json
+Content-Type: multipart/form-data; boundary=boundary
+
+--boundary
+Content-Disposition: form-data; name="file"; filename="note.webm"
+Content-Type: audio/webm
+
+< ./note.webm
+--boundary--
+
 ### Confirm or deny a paused createProposal tool call
 # Replace key with the pendingToolCalls[].key from /ask or /ask/stream.
 POST {{ASSISTANT_URL}}/ask/decisions

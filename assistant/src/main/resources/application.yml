@@ -7,6 +7,9 @@ spring:
     model:
       chat: ollama
       embedding: ollama
+      # Dual openai+ollama starters default transcription to openai; disable unless openai profile.
+      audio:
+        transcription: none
     tools:
       confirmation:
         # MCP tools cannot set requiresConfirmation on metadata; list names the model sees.
@@ -34,6 +37,11 @@ spring:
   threads:
     virtual:
       enabled: true
+
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 15MB
 
   datasource:
     username: ${DB_USER}

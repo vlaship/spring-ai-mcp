@@ -3,6 +3,8 @@ spring:
     model:
       chat: openai
       embedding: openai
+      audio:
+        transcription: openai
     openai:
       api-key: ${OPENAI_API_KEY}
       chat:

@@ -326,10 +326,11 @@ export class UIComponents {
     canSend: boolean,
     isSending: boolean,
     stopButton?: HTMLButtonElement | null,
-    isStreaming = false
+    isStreaming = false,
+    hasAttachments = false
   ): void {
     const hasText = Boolean(messageInput.value.trim());
-    const enabled = canSend && hasText && !isSending;
+    const enabled = canSend && (hasText || hasAttachments) && !isSending;
     
     messageInput.disabled = !canSend || isSending;
     sendButton.disabled = !enabled;

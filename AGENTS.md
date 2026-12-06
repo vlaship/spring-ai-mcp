@@ -32,6 +32,8 @@ This repository hosts two Spring Boot applications and one TypeScript web UI for
   - `GET /ask?question=...&chatId=...&ragFilter=...` (`AssistantController`) – synchronous Q&A; requires `X-User-Id` UUID header. Optional `ragFilter` is a Spring AI `Filter.Expression` text (for example `category == 'Risk Policy'`). May return `pendingToolCalls` when `createProposal` waits for confirmation. Completed answers may include `suggestions` and RAG `citations`.
   - `POST /ask/decisions` (`AssistantController`) – allow/deny paused tool calls (`ToolCallDecisionsRequest`); requires `X-User-Id` UUID header.
   - `GET /ask/stream?question=...&chatId=...&ragFilter=...` (`AssistantController`) – NDJSON streaming (`application/x-ndjson`, `Flux<AnswerStreamEvent>`); requires `X-User-Id` UUID header. Intermediate events may include `toolEvent` (`started` / `finished`). Final event may include `pendingToolCalls`, `suggestions`, or `citations`. Client disconnect / `AbortController` cancels the Reactor `Flux`.
+  - `POST /ask/multimodal` (`AssistantController`) – multipart chat stream (question + up to 3 image/PDF files) producing the same NDJSON `AnswerStreamEvent` contract; images use Spring AI `Media`, PDFs use `TikaDocumentReader` text inside `<data>` tags.
+  - `POST /transcribe` (`TranscriptionController`) – optional audio transcription (`TranscriptionModel`); present when `spring.ai.model.audio.transcription=openai` (openai profile).
   - `POST /proposals/draft` (`ProposalAiController`) – structured builder draft from a free-text note via `ChatClient.entity(ProposalDraftResponse)`; requires `X-User-Id` UUID header.
   - `POST /proposals/critique` (`ProposalAiController`) – structured devil's-advocate critique via `ChatClient.entity(ProposalCritiqueResponse)`; requires `X-User-Id` UUID header.
   - `POST /embeddings` (`EmbeddingController`) – async (`@Async`, `202 Accepted`) ingestion of `List<EmbeddingDocumentRequest>` into `VectorStore` (promotes `category` / `riskLevel` / `title` metadata).
@@ -48,8 +50,8 @@ This repository hosts two Spring Boot applications and one TypeScript web UI for
   - `proposalDraftChatClient`: read-only MCP tools (excludes confirmation write tools) for `POST /proposals/draft`.
   - `proposalCritiqueChatClient` / `suggestClient`: no-tool clients for critique and follow-up suggestion chips.
 - **Profiles**:
-  - `ollama`: `llama3.2:3b` chat + `nomic-embed-text` (768 dimensions, `vector_store_small`).
-  - `openai`: `gpt-5-nano` chat + `text-embedding-3-small` (1536 dimensions, `vector_store_large`).
+  - `ollama`: `llama3.2:3b` chat + `nomic-embed-text` (768 dimensions, `vector_store_small`). `spring.ai.model.audio.transcription=none`.
+  - `openai`: `gpt-5-nano` chat + `text-embedding-3-small` (1536 dimensions, `vector_store_large`); Whisper transcription enabled.
   - `azure`: Microsoft Foundry through the OpenAI starter (`spring.ai.openai.chat.microsoft-foundry=true`, deployment `gpt-4o` + `text-embedding-3-small`, 1536 dimensions, `vector_store_large`). `spring-ai-starter-model-azure-openai` is not part of Spring AI 2.1.
   - `openrouter`: OpenRouter gateway at `https://openrouter.ai/api/v1` (`openai/gpt-4o-mini` chat + `openai/text-embedding-3-small`, 1536 dimensions, `vector_store_large`; configurable via `OPENROUTER_*` env vars).
   - `llm-studio`: OpenAI-compatible LM Studio at `http://127.0.0.1:12345/v1` (768 dimensions, `vector_store_small`).
@@ -89,11 +91,11 @@ Advisors use chat and a proposal builder.
 
 1. **Confirmation card.** When a chat answer ends with `pendingToolCalls`, the chat shows the tool name and the arguments. **Allow** and **Deny** send one `POST /ask/decisions` request for every call that needs confirmation. A page reload clears the card. HTTP 404 from `/ask/decisions` also clears the card.
 2. **Proposal builder.** The side panel loads clients, accounts, risks, and models from MCP REST (`/api/clients`, `/api/accounts`, `/api/risks`, `/api/models`). The advisor enters a 4-character `faId`, selects the fields, and submits. Submit calls `POST /api/proposals`. **Fill form with AI** posts to assistant `POST /proposals/draft`. **Challenge this proposal** posts to `POST /proposals/critique`. The builder does not remove an open confirmation card.
-3. **Chat.** Chat stays available for questions and recommendations. Completed answers may show suggestion chips that send the next message and compact RAG source chips from retrieved documents. MCP quick-prompt chips (from `GET /mcp/prompts`) fill the composer with a rendered prompt. During `/ask/stream`, the bubble shows live tool progress (`Calling \`getAccountsByClient\`…`). A **Stop** button aborts the fetch and cancels the backend stream; partial streamed text is kept.
+3. **Chat.** Chat stays available for questions and recommendations. Completed answers may show suggestion chips that send the next message and compact RAG source chips from retrieved documents. MCP quick-prompt chips (from `GET /mcp/prompts`) fill the composer with a rendered prompt. During `/ask/stream`, the bubble shows live tool progress (`Calling \`getAccountsByClient\`…`). A **Stop** button aborts the fetch and cancels the backend stream; partial streamed text is kept. **Attach** uploads images/PDFs via `POST /ask/multimodal`. **Mic** uses the browser Web Speech API to fill the composer (no auto-send).
 
 MCP tools and the assistant confirmation policy stay in place.
 
-Spec and backlog: [docs/roadmap.md](./docs/roadmap.md) (P00–P05 are DONE).
+Spec and backlog: [docs/roadmap.md](./docs/roadmap.md) (P00–P06 are DONE).
 
 ## Coding Conventions
 
