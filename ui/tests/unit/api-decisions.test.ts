@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, critiqueProposal, draftProposal, postToolCallDecisions } from '../../src/api.js';
+import {
+  ApiError,
+  critiqueProposal,
+  draftProposal,
+  generateProposalRationale,
+  postToolCallDecisions,
+} from '../../src/api.js';
 
 describe('postToolCallDecisions', () => {
   afterEach(() => {
@@ -106,6 +112,49 @@ describe('draftProposal and critiqueProposal', () => {
       name: 'ApiError',
       message: 'Draft failed.',
       status: 502,
+    });
+  });
+});
+
+describe('generateProposalRationale', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('posts the rationale payload with the user id', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      rationale: 'Suitable moderate allocation.',
+      evaluationStatus: 'PASS',
+      feedback: null,
+      revised: false,
+    }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const body = { faId: 'FA01', amount: 50000, note: 'Check this' };
+    const response = await generateProposalRationale('user-1', body);
+
+    expect(response.rationale).toBe('Suitable moderate allocation.');
+    expect(response.evaluationStatus).toBe('PASS');
+    expect(response.revised).toBe(false);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toMatch(/\/proposals\/rationale$/);
+    expect(init.method).toBe('POST');
+    const headers = new Headers(init.headers);
+    expect(headers.get('Content-Type')).toBe('application/json');
+    expect(headers.get('X-User-Id')).toBe('user-1');
+    expect(JSON.parse(String(init.body))).toEqual(body);
+  });
+
+  it('propagates rationale API errors', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      message: 'Rationale failed.',
+    }), { status: 503, statusText: 'Service Unavailable' })));
+
+    await expect(generateProposalRationale('user-1', { faId: 'FA01' })).rejects.toMatchObject({
+      name: 'ApiError',
+      message: 'Rationale failed.',
+      status: 503,
     });
   });
 });

@@ -78,6 +78,18 @@ describe('confirmation card', () => {
     expect(onDecision).toHaveBeenNthCalledWith(2, false);
   });
 
+  it('passes an optional deny note without clearing the card markup contract', () => {
+    const { history, ui } = mount();
+    const onDecision = vi.fn();
+    ui.renderChatHistory([], { pendingToolCalls: [call], onDecision });
+
+    const note = history.querySelector<HTMLTextAreaElement>('.tool-confirmation__note');
+    expect(note).not.toBeNull();
+    note!.value = 'Check the amount';
+    history.querySelector<HTMLButtonElement>('.tool-confirmation__deny')!.click();
+    expect(onDecision).toHaveBeenCalledWith(false, 'Check the amount');
+  });
+
   it('shows the card without an empty placeholder and disables the buttons while busy', () => {
     const { history, ui } = mount();
     ui.renderChatHistory([], {

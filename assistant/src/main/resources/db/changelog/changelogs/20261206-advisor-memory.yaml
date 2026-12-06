@@ -1,0 +1,50 @@
+databaseChangeLog:
+  - changeSet:
+      id: 20261206-create-advisor-memory
+      author: p07
+      changes:
+        - createTable:
+            tableName: advisor_memory
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: user_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    referencedTableName: users
+                    referencedColumnNames: user_id
+                    foreignKeyName: fk_advisor_memory_users
+                    deleteCascade: true
+              - column:
+                  name: client_id
+                  type: text
+              - column:
+                  name: kind
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: content
+                  type: text
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+        - createIndex:
+            indexName: idx_advisor_memory_user_created
+            tableName: advisor_memory
+            columns:
+              - column:
+                  name: user_id
+              - column:
+                  name: created_at

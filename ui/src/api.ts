@@ -8,6 +8,8 @@ import type {
   ProposalDraftResponse,
   ProposalCritiqueRequest,
   ProposalCritiqueResponse,
+  ProposalRationaleRequest,
+  ProposalRationaleResponse,
   McpPromptSummary,
   McpPromptRenderResponse,
 } from './types.js';
@@ -203,6 +205,20 @@ export async function critiqueProposal(
   body: ProposalCritiqueRequest
 ): Promise<ProposalCritiqueResponse> {
   return fetchJson<ProposalCritiqueResponse>('/proposals/critique', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-User-Id': userId,
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function generateProposalRationale(
+  userId: string,
+  body: ProposalRationaleRequest
+): Promise<ProposalRationaleResponse> {
+  return fetchJson<ProposalRationaleResponse>('/proposals/rationale', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

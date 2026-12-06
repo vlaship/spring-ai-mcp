@@ -11,7 +11,7 @@ This file holds all plans for the assistant:
 
 ## Part 1. Spring AI and MCP feature backlog
 
-**Status:** P00–P06 are `DONE`. P07–P09 are an idea backlog.  
+**Status:** P00–P07 are `DONE`. P08–P09 are an idea backlog.  
 **Scope:** Pet project to explore **Spring Boot 4.2**, **Spring AI 2.1**, and **MCP (Streamable HTTP)**.
 
 ### Pet-project principles (no overengineering)
@@ -48,7 +48,7 @@ This file holds all plans for the assistant:
 | 2 | P04 | Modular RAG and inline citations | `RetrievalAugmentationAdvisor`, `RewriteQueryTransformer`, `Filter.Expression` | DONE | M |
 | 3 | P05 | Full MCP protocol showcase | `@McpResource`, `@McpPrompt` UI, `@McpComplete`, `@McpSampling`, `@McpElicitation` | DONE | M |
 | 3 | P06 | Multimodal input and voice | `UserMessage` `Media`, Tika PDF reader, `TranscriptionModel` / Web Speech | DONE | M |
-| 4 | P07 | Agentic workflows and client memory | Evaluator-Optimizer loop, model routing, custom memory `Advisor` | IDEA | M |
+| 4 | P07 | Agentic workflows and client memory | Evaluator-Optimizer loop, model routing, custom memory `Advisor` | DONE | M |
 | 4 | P08 | Spring AI Evaluators and GenAI observability | `RelevancyEvaluator`, `FactCheckingEvaluator`, Micrometer `gen_ai.*` + OTel | IDEA | S |
 | 5 | P09 | External search tool and generative UI charts | `ToolSearchToolCallingAdvisor`, `@Cacheable` external tool, inline chart specs in chat | IDEA | M |
 
@@ -940,6 +940,81 @@ Advisors can only send plain text in chat. Practice Spring AI `Media` attachment
 ###### Task 3: UI attach + mic
 
 **Files:** HTML shells, `dom.ts`, `constants.ts`, `api.ts`, `chat-service.ts`, `app.ts`, `ui-components.ts`, `styles.css`, Vitest tests.
+
+###### Task 4: Docs
+
+**Files:** `AGENTS.md`, `README.md`, `docs/roadmap.md` (`DONE` after green tests / LGTM).
+
+---
+
+### P07. Agentic workflows and client memory
+
+#### P07 spec
+
+**Date:** 2026-12-06  
+**Status:** DONE
+
+##### Intent
+
+Practice classic agentic patterns with Spring AI `ChatClient`: Evaluator-Optimizer (Writer + Critic), utility-model routing via `ChatOptions`, and a custom long-term memory `Advisor` fed by deny notes.
+
+##### Goals
+
+- `POST /proposals/rationale` runs Writer → Critic (`.entity(EvaluationResult)`) with at most one revision pass.
+- Utility clients (`summarize`, `suggest`, RAG rewrite) can use `assistant.utility.model` / `ASSISTANT_UTILITY_MODEL` without a second `ChatModel` bean.
+- JDBC `advisor_memory` + `ClientMemoryAdvisor` inject recent facts; Deny with a note persists `DENY_REASON`.
+
+##### Non-goals
+
+- Wire Evaluator-Optimizer into every chat turn.
+- Second `ChatModel` bean or multi-provider failover.
+- New MCP write tool for storing FACT rows.
+- Enterprise auth or distributed confirmation stores.
+
+##### Constraints
+
+- Keep `/ask`, `/ask/stream`, `/ask/decisions`, `/proposals/*`, MCP `/api/*`, and Vitest gates green.
+- One `ChatModel` bean; route utilities with per-client `ChatOptions.model`.
+- Cap injected memory (last 8 facts); treat `<memory>` as untrusted like `<data>`.
+- Follow ASD-STE100 / УТР in docs; do not add `Co-authored-by` trailers.
+
+##### Design
+
+1. **AI-0701** – `rationaleWriterChatClient` + `criticChatClient`; builder button calls `POST /proposals/rationale`.
+2. **AI-0702** – Optional utility model on summarize/suggest/rewrite; main + draft/critique/rationale stay on primary model.
+3. **AI-0703** – Liquibase `advisor_memory`; `ClientMemoryAdvisor` after SafeGuard / before RAG; confirmation card deny note → persist on non-blank message.
+
+---
+
+#### P07 implementation plan
+
+> **Workspace skills:** `.agents/skills/ui-test-suite/SKILL.md` for UI tests; assistant tests under `assistant/src/test`.
+
+**Architecture:** Extend `ProposalStructuredService` / `ProposalAiController` for rationale. Add utility `ChatOptions` helper. Add JDBC memory + `ClientMemoryAdvisor` on `proposalAssistantChatClient`. Extend confirmation UI for deny notes.
+
+##### Global Constraints
+
+- Max one revision in the Evaluator-Optimizer loop.
+- Utility options must not strip tools from the main client.
+- Deny without a note still works; persist memory only when the note is non-blank.
+
+##### Review Focus
+
+- PASS skips second write; NEEDS_REVISION runs exactly one rewrite.
+- `OpenRouterProfileConfigTest` still sees a single `ChatModel` bean.
+- Memory injection is bounded; confirmation card deny note reaches `/ask/decisions`.
+
+###### Task 1: Roadmap + Evaluator-Optimizer
+
+**Files:** `docs/roadmap.md`, DTOs, `AssistantConstants`, `AssistantConfiguration`, `ProposalStructuredService`, `ProposalAiController`, tests, `http/ask.http`, builder UI.
+
+###### Task 2: Utility model routing
+
+**Files:** `application.yml` / `application-ollama.yml`, utility options helper, summarize/suggest/rewrite wiring, config test.
+
+###### Task 3: Client memory Advisor + deny note
+
+**Files:** Liquibase, entity/repo/service, `ClientMemoryAdvisor`, `ChatAssistantService` decide path, UI confirmation card, Vitest.
 
 ###### Task 4: Docs
 

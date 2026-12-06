@@ -6,9 +6,10 @@ import type {
   ProposalCritiqueResponse,
   ProposalDraftResponse,
   ProposalPayload,
+  ProposalRationaleResponse,
   RiskPayload,
 } from './types.js';
-import { critiqueProposal, draftProposal } from './api.js';
+import { critiqueProposal, draftProposal, generateProposalRationale } from './api.js';
 import { createProposal, fetchAccounts, fetchClients, fetchModels, fetchRisks } from './mcp-api.js';
 
 export interface ProposalBuilderOptions {
@@ -33,6 +34,7 @@ export interface ProposalBuilderState {
   readonly createdProposal: ProposalPayload | null;
   readonly draftRationale: string | null;
   readonly critique: ProposalCritiqueResponse | null;
+  readonly generatedRationale: ProposalRationaleResponse | null;
 }
 
 const EMPTY_SELECTION = {
@@ -48,6 +50,7 @@ const EMPTY_SELECTION = {
   createdProposal: null,
   draftRationale: null,
   critique: null,
+  generatedRationale: null,
 };
 
 export class ProposalBuilder {
@@ -120,6 +123,7 @@ export class ProposalBuilder {
       createdProposal: null,
       critique: null,
       draftRationale: null,
+      generatedRationale: null,
       isLoading: client !== null,
     };
     this.sync();
@@ -173,6 +177,7 @@ export class ProposalBuilder {
       createdProposal: null,
       critique: null,
       draftRationale: null,
+      generatedRationale: null,
     };
     this.sync();
   }
@@ -189,6 +194,7 @@ export class ProposalBuilder {
       createdProposal: null,
       critique: null,
       draftRationale: null,
+      generatedRationale: null,
       isLoading: risk !== null,
     };
     this.sync();
@@ -221,6 +227,7 @@ export class ProposalBuilder {
       createdProposal: null,
       critique: null,
       draftRationale: null,
+      generatedRationale: null,
     };
     this.sync();
   }
@@ -233,6 +240,7 @@ export class ProposalBuilder {
       createdProposal: null,
       critique: null,
       draftRationale: null,
+      generatedRationale: null,
     };
     this.sync();
   }
@@ -245,6 +253,7 @@ export class ProposalBuilder {
       createdProposal: null,
       critique: null,
       draftRationale: null,
+      generatedRationale: null,
     };
     this.sync();
   }
@@ -273,7 +282,14 @@ export class ProposalBuilder {
     }
 
     const seq = ++this.requestSeq;
-    this.state = { ...this.state, isLoading: true, error: null, critique: null };
+    this.state = {
+      ...this.state,
+      isLoading: true,
+      error: null,
+      critique: null,
+      draftRationale: null,
+      generatedRationale: null,
+    };
     this.sync();
 
     try {
@@ -313,6 +329,43 @@ export class ProposalBuilder {
         return;
       }
       this.state = { ...this.state, critique, isLoading: false, error: null };
+    } catch (error) {
+      if (seq !== this.requestSeq) {
+        return;
+      }
+      this.state = { ...this.state, isLoading: false, error: errorText(error) };
+    }
+    this.sync();
+  }
+
+  async generateRationale(): Promise<void> {
+    if (this.state.isLoading) {
+      return;
+    }
+
+    const userId = this.options.getUserId();
+    if (!userId) {
+      this.state = { ...this.state, error: 'Select an advisor before generating a rationale.' };
+      this.sync();
+      return;
+    }
+
+    const seq = ++this.requestSeq;
+    this.state = { ...this.state, isLoading: true, error: null };
+    this.sync();
+
+    try {
+      const generatedRationale = await generateProposalRationale(userId, this.buildCritiquePayload());
+      if (seq !== this.requestSeq) {
+        return;
+      }
+      this.state = {
+        ...this.state,
+        generatedRationale,
+        draftRationale: generatedRationale.rationale,
+        isLoading: false,
+        error: null,
+      };
     } catch (error) {
       if (seq !== this.requestSeq) {
         return;
@@ -529,6 +582,7 @@ export class ProposalBuilder {
         <div class="proposal-form__ai-actions">
           <button id="proposalFillAi" class="button" type="button">Fill form with AI</button>
           <button id="proposalChallenge" class="button" type="button">Challenge this proposal</button>
+          <button id="proposalRationaleBtn" class="button" type="button">Generate rationale</button>
         </div>
         <p id="proposalRationale" class="proposal-form__rationale"></p>
         <div id="proposalCritique" class="proposal-form__critique"></div>
@@ -580,6 +634,9 @@ export class ProposalBuilder {
     });
     this.root.querySelector('#proposalChallenge')?.addEventListener('click', () => {
       void this.challengeProposal();
+    });
+    this.root.querySelector('#proposalRationaleBtn')?.addEventListener('click', () => {
+      void this.generateRationale();
     });
     this.formReady = true;
   }
@@ -687,7 +744,10 @@ export class ProposalBuilder {
 
     const rationale = this.root.querySelector('#proposalRationale');
     if (rationale) {
-      rationale.textContent = this.state.draftRationale ?? '';
+      rationale.textContent = formatGeneratedRationale(
+        this.state.draftRationale,
+        this.state.generatedRationale
+      );
     }
     const critique = this.root.querySelector('#proposalCritique');
     if (critique) {
@@ -705,6 +765,10 @@ export class ProposalBuilder {
     const challenge = this.root.querySelector<HTMLButtonElement>('#proposalChallenge');
     if (challenge) {
       challenge.disabled = this.state.isLoading;
+    }
+    const rationaleBtn = this.root.querySelector<HTMLButtonElement>('#proposalRationaleBtn');
+    if (rationaleBtn) {
+      rationaleBtn.disabled = this.state.isLoading;
     }
     if (note) {
       note.disabled = this.state.isLoading;
@@ -862,4 +926,21 @@ function formatCritique(critique: ProposalCritiqueResponse | null): string {
     sections.push(`Client questions:\n- ${questions.join('\n- ')}`);
   }
   return sections.join('\n\n');
+}
+
+function formatGeneratedRationale(
+  draftRationale: string | null,
+  generated: ProposalRationaleResponse | null
+): string {
+  if (generated?.rationale) {
+    const parts = [generated.rationale, `Evaluation: ${generated.evaluationStatus}`];
+    if (generated.revised) {
+      parts.push('(revised once)');
+    }
+    if (generated.feedback) {
+      parts.push(`Feedback: ${generated.feedback}`);
+    }
+    return parts.join('\n');
+  }
+  return draftRationale ?? '';
 }

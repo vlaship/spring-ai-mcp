@@ -1,3 +1,8 @@
+assistant:
+  utility:
+    # Leave blank to reuse the primary chat model. Set ASSISTANT_UTILITY_MODEL to override.
+    model: ${ASSISTANT_UTILITY_MODEL:}
+
 spring:
   ai:
     ollama:

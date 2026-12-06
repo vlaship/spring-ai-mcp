@@ -1,6 +1,8 @@
 package dev.vlaship.ai.proposal.assistant.config;
 
+import com.fasterxml.uuid.NoArgGenerator;
 import dev.vlaship.ai.proposal.assistant.AssistantConstants;
+import dev.vlaship.ai.proposal.assistant.model.AdvisorMemory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -8,14 +10,15 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.ai.mcp.SyncMcpToolCallbackProvider;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.core.Ordered;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.mock.env.MockEnvironment;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -80,12 +83,37 @@ class AssistantConfigurationTest {
     @Test
     void safeGuardAdvisorBlocksSensitiveWordsAndRunsFirst() {
         var advisor = new AssistantConfiguration().safeGuardAdvisor();
-        assertThat(advisor.getOrder()).isEqualTo(org.springframework.core.Ordered.HIGHEST_PRECEDENCE);
+        assertThat(advisor.getOrder()).isEqualTo(Ordered.HIGHEST_PRECEDENCE);
 
         for (var word : AssistantConfiguration.SAFE_GUARD_SENSITIVE_WORDS) {
             assertThat(AssistantConstants.ASSISTANT_SYSTEM_PROMPT.toLowerCase())
                     .doesNotContain(word.toLowerCase());
         }
+    }
+
+    @Test
+    void clientMemoryAdvisorOrderIsBetweenSafeGuardAndModularRag() {
+        var safeGuardOrder = new AssistantConfiguration().safeGuardAdvisor().getOrder();
+        // RetrievalAugmentationAdvisor defaults to order 0 in Spring AI 2.1.
+        assertThat(ClientMemoryAdvisor.ORDER)
+                .isGreaterThan(safeGuardOrder)
+                .isLessThan(0);
+        assertThat(safeGuardOrder).isEqualTo(Ordered.HIGHEST_PRECEDENCE);
+    }
+
+    @Test
+    void advisorMemoryBeforeConvertAssignsIdWhenMissing() {
+        var generatedId = UUID.randomUUID();
+        var generator = mock(NoArgGenerator.class);
+        when(generator.generate()).thenReturn(generatedId);
+
+        var callback = new AssistantConfiguration().advisorMemoryBeforeConvertCallback(generator);
+        var userId = UUID.randomUUID();
+        var withoutId = AdvisorMemory.denyReason(userId, "C1", "Check amount");
+        var withId = withoutId.withId(UUID.randomUUID());
+
+        assertThat(callback.onBeforeConvert(withoutId).id()).isEqualTo(generatedId);
+        assertThat(callback.onBeforeConvert(withId).id()).isEqualTo(withId.id());
     }
 
     @Test

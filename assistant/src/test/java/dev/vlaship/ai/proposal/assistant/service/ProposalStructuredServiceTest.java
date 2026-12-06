@@ -1,9 +1,11 @@
 package dev.vlaship.ai.proposal.assistant.service;
 
+import dev.vlaship.ai.proposal.assistant.dto.EvaluationResult;
 import dev.vlaship.ai.proposal.assistant.dto.ProposalCritiqueRequest;
 import dev.vlaship.ai.proposal.assistant.dto.ProposalCritiqueResponse;
 import dev.vlaship.ai.proposal.assistant.dto.ProposalDraftRequest;
 import dev.vlaship.ai.proposal.assistant.dto.ProposalDraftResponse;
+import dev.vlaship.ai.proposal.assistant.dto.ProposalRationaleRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -18,6 +20,8 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -29,11 +33,22 @@ class ProposalStructuredServiceTest {
     @Mock(answer = Answers.RETURNS_DEEP_STUBS)
     private ChatClient proposalCritiqueChatClient;
 
+    @Mock(answer = Answers.RETURNS_DEEP_STUBS)
+    private ChatClient rationaleWriterChatClient;
+
+    @Mock(answer = Answers.RETURNS_DEEP_STUBS)
+    private ChatClient rationaleCriticChatClient;
+
     private ProposalStructuredService service;
 
     @BeforeEach
     void setUp() {
-        service = new ProposalStructuredService(proposalDraftChatClient, proposalCritiqueChatClient);
+        service = new ProposalStructuredService(
+                proposalDraftChatClient,
+                proposalCritiqueChatClient,
+                rationaleWriterChatClient,
+                rationaleCriticChatClient
+        );
     }
 
     @Test
@@ -119,5 +134,65 @@ class ProposalStructuredServiceTest {
         )))
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(ex -> assertThat(((ResponseStatusException) ex).getStatusCode().value()).isEqualTo(502));
+    }
+
+    @Test
+    void rationalePassesWithoutRevision() {
+        when(rationaleWriterChatClient.prompt().user(anyString()).call().content())
+                .thenReturn(" Clear client-friendly rationale. ");
+        when(rationaleCriticChatClient.prompt().user(anyString()).call().entity(EvaluationResult.class))
+                .thenReturn(new EvaluationResult(EvaluationResult.PASS, "Looks good"));
+
+        var response = service.rationale(sampleRationaleRequest());
+
+        assertThat(response.rationale()).isEqualTo("Clear client-friendly rationale.");
+        assertThat(response.evaluationStatus()).isEqualTo(EvaluationResult.PASS);
+        assertThat(response.revised()).isFalse();
+        verify(rationaleWriterChatClient.prompt().user(anyString()).call(), times(1)).content();
+    }
+
+    @Test
+    void rationaleRevisesOnceWhenNeedsRevision() {
+        when(rationaleWriterChatClient.prompt().user(anyString()).call().content())
+                .thenReturn("Vague first draft.", "Improved revised rationale.");
+        when(rationaleCriticChatClient.prompt().user(anyString()).call().entity(EvaluationResult.class))
+                .thenReturn(new EvaluationResult(EvaluationResult.NEEDS_REVISION, "Add risk language"));
+
+        var response = service.rationale(sampleRationaleRequest());
+
+        assertThat(response.rationale()).isEqualTo("Improved revised rationale.");
+        assertThat(response.evaluationStatus()).isEqualTo(EvaluationResult.NEEDS_REVISION);
+        assertThat(response.feedback()).isEqualTo("Add risk language");
+        assertThat(response.revised()).isTrue();
+        verify(rationaleWriterChatClient.prompt().user(anyString()).call(), times(2)).content();
+        verify(rationaleCriticChatClient.prompt().user(anyString()).call(), times(1))
+                .entity(EvaluationResult.class);
+    }
+
+    @Test
+    void rationaleReturnsBadGatewayWhenCriticFails() {
+        when(rationaleWriterChatClient.prompt().user(anyString()).call().content())
+                .thenReturn("Draft rationale");
+        when(rationaleCriticChatClient.prompt().user(anyString()).call().entity(EvaluationResult.class))
+                .thenThrow(new RuntimeException("critic down"));
+
+        assertThatThrownBy(() -> service.rationale(sampleRationaleRequest()))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(ex -> assertThat(((ResponseStatusException) ex).getStatusCode().value()).isEqualTo(502));
+    }
+
+    private static ProposalRationaleRequest sampleRationaleRequest() {
+        return new ProposalRationaleRequest(
+                "FA01",
+                "C1",
+                "Client One",
+                List.of("A1"),
+                "R2",
+                "Moderate",
+                "R2-M1",
+                "USD",
+                50000.0,
+                "Prefer income"
+        );
     }
 }

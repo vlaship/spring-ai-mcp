@@ -637,6 +637,12 @@ body.theme-dark .theme-toggle__icon--auto {
     font-size: 0.85rem;
 }
 
+.tool-confirmation__note {
+  width: 100%;
+  margin: 0.5rem 0;
+  resize: vertical;
+}
+
 .tool-confirmation__actions {
     display: flex;
     gap: 12px;
