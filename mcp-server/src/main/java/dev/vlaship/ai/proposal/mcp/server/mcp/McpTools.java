@@ -1,16 +1,25 @@
 package dev.vlaship.ai.proposal.mcp.server.mcp;
 
 import dev.vlaship.ai.proposal.mcp.server.dto.AccountResponse;
+import dev.vlaship.ai.proposal.mcp.server.dto.AmountRequest;
 import dev.vlaship.ai.proposal.mcp.server.dto.ClientRequest;
 import dev.vlaship.ai.proposal.mcp.server.dto.ClientResponse;
 import dev.vlaship.ai.proposal.mcp.server.dto.CreateProposalRequest;
 import dev.vlaship.ai.proposal.mcp.server.dto.FaIdRequest;
 import dev.vlaship.ai.proposal.mcp.server.dto.McpToolResult;
+import dev.vlaship.ai.proposal.mcp.server.dto.MetricsResponse;
 import dev.vlaship.ai.proposal.mcp.server.dto.ModelResponse;
 import dev.vlaship.ai.proposal.mcp.server.dto.ProposalResponse;
+import dev.vlaship.ai.proposal.mcp.server.dto.ProposalValidationResponse;
+import dev.vlaship.ai.proposal.mcp.server.dto.QueryDataResponse;
 import dev.vlaship.ai.proposal.mcp.server.dto.RiskRequest;
 import dev.vlaship.ai.proposal.mcp.server.dto.RiskResponse;
+import dev.vlaship.ai.proposal.mcp.server.dto.SecurityRequest;
+import dev.vlaship.ai.proposal.mcp.server.dto.UpdateProposalRequest;
+import dev.vlaship.ai.proposal.mcp.server.service.MetricsService;
 import dev.vlaship.ai.proposal.mcp.server.service.ProposalService;
+import dev.vlaship.ai.proposal.mcp.server.service.ProposalValidationService;
+import dev.vlaship.ai.proposal.mcp.server.service.QueryDataService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -19,6 +28,7 @@ import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.function.Supplier;
 
 @Slf4j
@@ -32,6 +42,9 @@ public class McpTools {
             "Call getRisksByClient first and pass both non-blank risk.id and risk.name.";
 
     private final ProposalService service;
+    private final ProposalValidationService validationService;
+    private final MetricsService metricsService;
+    private final QueryDataService queryDataService;
 
     @McpTool(description = """
             Step 1 of proposal creation: retrieve clients assigned to a financial advisor.
@@ -111,14 +124,162 @@ public class McpTools {
     }
 
     @McpTool(description = """
+            Validate a proposal draft before createProposal or updateProposal.
+            Checks closed accounts, ownership, risk existence, amount, and concentration.
+            Returns McpToolResult with valid flag plus errors and warnings.""")
+    public McpToolResult<ProposalValidationResponse> validateProposal(
+            @McpToolParam(description = "Proposal request to validate (same shape as createProposal).")
+            @Nullable CreateProposalRequest request
+    ) {
+        log.debug("MCP Tool called: validateProposal with request={}", request);
+        if (request == null) {
+            return McpToolResult.fail(
+                    "INVALID_PROPOSAL_REQUEST",
+                    "Proposal request must not be null.",
+                    "Provide client, accounts, risk, securities, and amount."
+            );
+        }
+        return execute(() -> validationService.validate(request));
+    }
+
+    @McpTool(description = """
+            Calculate deterministic portfolio yield, volatility, and expected income in Java.
+            Pass securities and amount. Do not invent numbers in free text; use this tool.""")
+    public McpToolResult<MetricsResponse> calculateMetrics(
+            @McpToolParam(description = "Non-empty list of securities with id, ticker, cusip, isin.")
+            @Nullable List<SecurityRequest> securities,
+            @McpToolParam(description = "Amount with non-blank currency and positive value.")
+            @Nullable AmountRequest amount
+    ) {
+        log.debug("MCP Tool called: calculateMetrics securities={} amount={}", securities, amount);
+        if (securities == null || securities.isEmpty()) {
+            return McpToolResult.fail(
+                    "INVALID_METRICS_REQUEST",
+                    "Securities must not be empty.",
+                    "Pass securities from getModelsByRisk."
+            );
+        }
+        if (amount == null || isBlank(amount.currency()) || amount.value() == null || amount.value().signum() <= 0) {
+            return McpToolResult.fail(
+                    "INVALID_METRICS_REQUEST",
+                    "Amount must have a non-blank currency and a positive value.",
+                    "Ask the advisor for currency and a positive amount."
+            );
+        }
+        return execute(() -> metricsService.calculate(securities, amount));
+    }
+
+    @McpTool(description = """
+            Run a read-only SELECT over views v_clients, v_accounts, or v_proposals.
+            Only SELECT is allowed. A LIMIT of at most 100 is enforced.""")
+    public McpToolResult<QueryDataResponse> queryData(
+            @McpToolParam(description = "SELECT statement against v_clients, v_accounts, or v_proposals.")
+            @Nullable String sqlQuery
+    ) {
+        log.debug("MCP Tool called: queryData sqlQuery={}", sqlQuery);
+        if (sqlQuery == null || sqlQuery.isBlank()) {
+            return McpToolResult.fail(
+                    "INVALID_SQL",
+                    "sqlQuery must not be blank.",
+                    "Provide a SELECT against v_clients, v_accounts, or v_proposals."
+            );
+        }
+        try {
+            return McpToolResult.ok(queryDataService.query(sqlQuery));
+        } catch (IllegalArgumentException ex) {
+            return McpToolResult.fail(
+                    "INVALID_SQL",
+                    ex.getMessage(),
+                    "Use a single SELECT on v_clients, v_accounts, or v_proposals with LIMIT <= 100."
+            );
+        } catch (RuntimeException ex) {
+            log.error("queryData failed", ex);
+            return McpToolResult.fail(
+                    "TOOL_EXECUTION_ERROR",
+                    "Failed to execute read-only query.",
+                    "Simplify the SELECT or inform the advisor that queryData is unavailable."
+            );
+        }
+    }
+
+    @McpTool(description = """
+            Retrieve one persisted proposal by id.
+            Returns McpToolResult with the proposal or a structured error.""")
+    public McpToolResult<ProposalResponse> getProposal(
+            @McpToolParam(description = "Proposal id, e.g. 'P-…'.")
+            @Nullable String id
+    ) {
+        log.debug("MCP Tool called: getProposal id={}", id);
+        if (isBlank(id)) {
+            return McpToolResult.fail(
+                    "INVALID_PROPOSAL_ID",
+                    "Proposal id must not be blank.",
+                    "Pass a proposal id returned by createProposal or listProposals."
+            );
+        }
+        return execute(() -> service.getProposal(id.trim()));
+    }
+
+    @McpTool(description = """
+            List persisted proposals for a client id.
+            Returns McpToolResult with proposals or a structured error.""")
+    public McpToolResult<List<ProposalResponse>> listProposals(
+            @McpToolParam(description = "Client id, e.g. 'C-FA01-1'.")
+            @Nullable String clientId
+    ) {
+        log.debug("MCP Tool called: listProposals clientId={}", clientId);
+        if (isBlank(clientId)) {
+            return McpToolResult.fail(
+                    "INVALID_CLIENT",
+                    "Client id must not be blank.",
+                    INVALID_CLIENT_HINT
+            );
+        }
+        return execute(() -> service.listProposals(clientId.trim()));
+    }
+
+    @McpTool(description = """
             Step 5 (final) of proposal creation: create an investment proposal for a client.
-            Call this only after gathering client, at least one account, risk profile, securities from a model, and a positive investment amount.
-            Requires explicit human confirmation before execution. Returns McpToolResult with the created proposal or a structured error.""")
+            Call validateProposal first. Requires explicit human confirmation before execution.
+            Returns McpToolResult with the created proposal or a structured error.""")
     public McpToolResult<ProposalResponse> createProposal(
             @McpToolParam(description = "Required proposal request with valid client, non-empty accounts, valid risk, non-empty securities, and amount (non-blank currency e.g. 'USD' and positive value > 0).")
             @Nullable CreateProposalRequest request
     ) {
         log.debug("MCP Tool called: createProposal with request={}", request);
+        var validationError = validateWriteRequest(request);
+        if (validationError != null) {
+            return validationError;
+        }
+        return execute(() -> service.createProposal(request));
+    }
+
+    @McpTool(description = """
+            Update an existing persisted proposal by id.
+            Call validateProposal first. Requires explicit human confirmation before execution.
+            Returns McpToolResult with the updated proposal or a structured error.""")
+    public McpToolResult<ProposalResponse> updateProposal(
+            @McpToolParam(description = "Update request with proposal id plus client, accounts, risk, securities, and amount.")
+            @Nullable UpdateProposalRequest request
+    ) {
+        log.debug("MCP Tool called: updateProposal with request={}", request);
+        if (request == null || isBlank(request.id())) {
+            return McpToolResult.fail(
+                    "INVALID_PROPOSAL_REQUEST",
+                    "Update request must include a non-blank proposal id.",
+                    "Call getProposal or listProposals first."
+            );
+        }
+        var asCreate = new CreateProposalRequest(
+                request.client(), request.accounts(), request.risk(), request.securities(), request.amount());
+        var validationError = validateWriteRequest(asCreate);
+        if (validationError != null) {
+            return validationError;
+        }
+        return execute(() -> service.updateProposal(request));
+    }
+
+    private @Nullable McpToolResult<ProposalResponse> validateWriteRequest(@Nullable CreateProposalRequest request) {
         if (request == null) {
             return McpToolResult.fail(
                     "INVALID_PROPOSAL_REQUEST",
@@ -140,6 +301,23 @@ public class McpTools {
                     "Call getAccountsByClient first and select at least one account."
             );
         }
+        var seenAccounts = new java.util.HashSet<String>();
+        for (var account : request.accounts()) {
+            if (account == null || isBlank(account.id())) {
+                return McpToolResult.fail(
+                        "INVALID_PROPOSAL_REQUEST",
+                        "Proposal accounts must include non-blank ids.",
+                        "Call getAccountsByClient first and select at least one account."
+                );
+            }
+            if (!seenAccounts.add(account.id())) {
+                return McpToolResult.fail(
+                        "INVALID_PROPOSAL_REQUEST",
+                        "Proposal accounts must not contain duplicate ids.",
+                        "Remove duplicate accounts before calling createProposal or updateProposal."
+                );
+            }
+        }
         if (!isValidRisk(request.risk())) {
             return McpToolResult.fail(
                     "INVALID_PROPOSAL_REQUEST",
@@ -154,6 +332,23 @@ public class McpTools {
                     "Call getModelsByRisk first and pass securities from the selected model."
             );
         }
+        var seenSecurities = new java.util.HashSet<String>();
+        for (var security : request.securities()) {
+            if (security == null || isBlank(security.id())) {
+                return McpToolResult.fail(
+                        "INVALID_PROPOSAL_REQUEST",
+                        "Proposal securities must include non-blank ids.",
+                        "Call getModelsByRisk first and pass securities from the selected model."
+                );
+            }
+            if (!seenSecurities.add(security.id())) {
+                return McpToolResult.fail(
+                        "INVALID_PROPOSAL_REQUEST",
+                        "Proposal securities must not contain duplicate ids.",
+                        "Remove duplicate securities before calling createProposal or updateProposal."
+                );
+            }
+        }
         var amount = request.amount();
         if (amount == null || isBlank(amount.currency()) || amount.value() == null || amount.value().signum() <= 0) {
             return McpToolResult.fail(
@@ -162,12 +357,18 @@ public class McpTools {
                     "Ask the advisor for the investment currency (e.g. 'USD') and a positive amount greater than 0."
             );
         }
-        return execute(() -> service.createProposal(request));
+        return null;
     }
 
     private <T> McpToolResult<T> execute(Supplier<T> action) {
         try {
             return McpToolResult.ok(action.get());
+        } catch (NoSuchElementException ex) {
+            return McpToolResult.fail(
+                    "NOT_FOUND",
+                    ex.getMessage(),
+                    "Verify the id with a list/get tool before retrying."
+            );
         } catch (RuntimeException ex) {
             log.error("MCP tool execution failed", ex);
             return McpToolResult.fail(

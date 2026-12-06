@@ -1,0 +1,134 @@
+databaseChangeLog:
+  - changeSet:
+      id: 20261205-2-load-clients
+      author: p03
+      changes:
+        - loadData:
+            tableName: clients
+            file: db/changelog/data/clients.csv
+            separator: ","
+            encoding: UTF-8
+            columns:
+              - column:
+                  name: id
+                  header: id
+                  type: STRING
+              - column:
+                  name: fa_id
+                  header: fa_id
+                  type: STRING
+              - column:
+                  name: name
+                  header: name
+                  type: STRING
+
+  - changeSet:
+      id: 20261205-2-load-accounts
+      author: p03
+      changes:
+        - loadData:
+            tableName: accounts
+            file: db/changelog/data/accounts.csv
+            separator: ","
+            encoding: UTF-8
+            columns:
+              - column:
+                  name: id
+                  header: id
+                  type: STRING
+              - column:
+                  name: client_id
+                  header: client_id
+                  type: STRING
+              - column:
+                  name: status
+                  header: status
+                  type: STRING
+
+  - changeSet:
+      id: 20261205-2-load-risks
+      author: p03
+      changes:
+        - loadData:
+            tableName: risks
+            file: db/changelog/data/risks.csv
+            separator: ","
+            encoding: UTF-8
+            columns:
+              - column:
+                  name: id
+                  header: id
+                  type: STRING
+              - column:
+                  name: name
+                  header: name
+                  type: STRING
+
+  - changeSet:
+      id: 20261205-2-load-securities
+      author: p03
+      changes:
+        - loadData:
+            tableName: securities
+            file: db/changelog/data/securities.csv
+            separator: ","
+            encoding: UTF-8
+            columns:
+              - column:
+                  name: id
+                  header: id
+                  type: STRING
+              - column:
+                  name: ticker
+                  header: ticker
+                  type: STRING
+              - column:
+                  name: cusip
+                  header: cusip
+                  type: STRING
+              - column:
+                  name: isin
+                  header: isin
+                  type: STRING
+
+  - changeSet:
+      id: 20261205-2-load-models
+      author: p03
+      changes:
+        - loadData:
+            tableName: models
+            file: db/changelog/data/models.csv
+            separator: ","
+            encoding: UTF-8
+            columns:
+              - column:
+                  name: id
+                  header: id
+                  type: STRING
+              - column:
+                  name: risk_id
+                  header: risk_id
+                  type: STRING
+
+  - changeSet:
+      id: 20261205-2-load-model-securities
+      author: p03
+      changes:
+        - loadData:
+            tableName: model_securities
+            file: db/changelog/data/model_securities.csv
+            separator: ","
+            encoding: UTF-8
+            columns:
+              - column:
+                  name: model_id
+                  header: model_id
+                  type: STRING
+              - column:
+                  name: security_id
+                  header: security_id
+                  type: STRING
+              - column:
+                  name: position
+                  header: position
+                  type: NUMERIC

@@ -1,0 +1,326 @@
+databaseChangeLog:
+  - changeSet:
+      id: 20261205-1-create-clients
+      author: p03
+      changes:
+        - createTable:
+            tableName: clients
+            columns:
+              - column:
+                  name: id
+                  type: varchar(64)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: fa_id
+                  type: varchar(4)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: name
+                  type: text
+                  constraints:
+                    nullable: false
+        - createIndex:
+            indexName: idx_clients_fa_id
+            tableName: clients
+            columns:
+              - column:
+                  name: fa_id
+
+  - changeSet:
+      id: 20261205-1-create-accounts
+      author: p03
+      changes:
+        - createTable:
+            tableName: accounts
+            columns:
+              - column:
+                  name: id
+                  type: varchar(64)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: client_id
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+                    referencedTableName: clients
+                    referencedColumnNames: id
+                    foreignKeyName: fk_accounts_clients
+                    deleteCascade: true
+              - column:
+                  name: status
+                  type: varchar(16)
+                  constraints:
+                    nullable: false
+        - createIndex:
+            indexName: idx_accounts_client_id
+            tableName: accounts
+            columns:
+              - column:
+                  name: client_id
+
+  - changeSet:
+      id: 20261205-1-create-risks
+      author: p03
+      changes:
+        - createTable:
+            tableName: risks
+            columns:
+              - column:
+                  name: id
+                  type: varchar(64)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: name
+                  type: text
+                  constraints:
+                    nullable: false
+
+  - changeSet:
+      id: 20261205-1-create-securities
+      author: p03
+      changes:
+        - createTable:
+            tableName: securities
+            columns:
+              - column:
+                  name: id
+                  type: varchar(64)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: ticker
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: cusip
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: isin
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+
+  - changeSet:
+      id: 20261205-1-create-models
+      author: p03
+      changes:
+        - createTable:
+            tableName: models
+            columns:
+              - column:
+                  name: id
+                  type: varchar(64)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: risk_id
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+                    referencedTableName: risks
+                    referencedColumnNames: id
+                    foreignKeyName: fk_models_risks
+        - createIndex:
+            indexName: idx_models_risk_id
+            tableName: models
+            columns:
+              - column:
+                  name: risk_id
+
+  - changeSet:
+      id: 20261205-1-create-model-securities
+      author: p03
+      changes:
+        - createTable:
+            tableName: model_securities
+            columns:
+              - column:
+                  name: model_id
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+                    referencedTableName: models
+                    referencedColumnNames: id
+                    foreignKeyName: fk_model_securities_models
+                    deleteCascade: true
+              - column:
+                  name: security_id
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+                    referencedTableName: securities
+                    referencedColumnNames: id
+                    foreignKeyName: fk_model_securities_securities
+              - column:
+                  name: position
+                  type: int
+                  constraints:
+                    nullable: false
+        - addPrimaryKey:
+            tableName: model_securities
+            columnNames: model_id, security_id
+            constraintName: pk_model_securities
+
+  - changeSet:
+      id: 20261205-1-create-proposals
+      author: p03
+      changes:
+        - createTable:
+            tableName: proposals
+            columns:
+              - column:
+                  name: id
+                  type: varchar(64)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: status
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: client_id
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+                    referencedTableName: clients
+                    referencedColumnNames: id
+                    foreignKeyName: fk_proposals_clients
+              - column:
+                  name: risk_id
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+                    referencedTableName: risks
+                    referencedColumnNames: id
+                    foreignKeyName: fk_proposals_risks
+              - column:
+                  name: currency
+                  type: varchar(8)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: amount_value
+                  type: numeric(19, 4)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+        - createIndex:
+            indexName: idx_proposals_client_id
+            tableName: proposals
+            columns:
+              - column:
+                  name: client_id
+
+  - changeSet:
+      id: 20261205-1-create-proposal-accounts
+      author: p03
+      changes:
+        - createTable:
+            tableName: proposal_accounts
+            columns:
+              - column:
+                  name: proposal_id
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+                    referencedTableName: proposals
+                    referencedColumnNames: id
+                    foreignKeyName: fk_proposal_accounts_proposals
+                    deleteCascade: true
+              - column:
+                  name: account_id
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+                    referencedTableName: accounts
+                    referencedColumnNames: id
+                    foreignKeyName: fk_proposal_accounts_accounts
+              - column:
+                  name: position
+                  type: int
+                  constraints:
+                    nullable: false
+        - addPrimaryKey:
+            tableName: proposal_accounts
+            columnNames: proposal_id, account_id
+            constraintName: pk_proposal_accounts
+
+  - changeSet:
+      id: 20261205-1-create-proposal-securities
+      author: p03
+      changes:
+        - createTable:
+            tableName: proposal_securities
+            columns:
+              - column:
+                  name: proposal_id
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+                    referencedTableName: proposals
+                    referencedColumnNames: id
+                    foreignKeyName: fk_proposal_securities_proposals
+                    deleteCascade: true
+              - column:
+                  name: security_id
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+                    referencedTableName: securities
+                    referencedColumnNames: id
+                    foreignKeyName: fk_proposal_securities_securities
+              - column:
+                  name: position
+                  type: int
+                  constraints:
+                    nullable: false
+        - addPrimaryKey:
+            tableName: proposal_securities
+            columnNames: proposal_id, security_id
+            constraintName: pk_proposal_securities
+
+  - changeSet:
+      id: 20261205-1-create-views
+      author: p03
+      changes:
+        - createView:
+            viewName: v_clients
+            replaceIfExists: true
+            selectQuery: |
+              SELECT id, fa_id, name FROM clients
+        - createView:
+            viewName: v_accounts
+            replaceIfExists: true
+            selectQuery: |
+              SELECT id, client_id, status FROM accounts
+        - createView:
+            viewName: v_proposals
+            replaceIfExists: true
+            selectQuery: |
+              SELECT id, status, client_id, risk_id, currency, amount_value, created_at, updated_at
+              FROM proposals

@@ -1,0 +1,10 @@
+model_id,security_id,position
+R1-M1,S1,0
+R1-M1,S2,1
+R1-M2,S3,0
+R2-M1,S1,0
+R2-M1,S2,1
+R2-M2,S3,0
+R3-M1,S1,0
+R3-M1,S2,1
+R3-M2,S3,0

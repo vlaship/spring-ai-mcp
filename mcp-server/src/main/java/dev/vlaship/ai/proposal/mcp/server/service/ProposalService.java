@@ -9,16 +9,15 @@ import dev.vlaship.ai.proposal.mcp.server.dto.ModelResponse;
 import dev.vlaship.ai.proposal.mcp.server.dto.ProposalResponse;
 import dev.vlaship.ai.proposal.mcp.server.dto.RiskRequest;
 import dev.vlaship.ai.proposal.mcp.server.dto.RiskResponse;
+import dev.vlaship.ai.proposal.mcp.server.dto.UpdateProposalRequest;
 import dev.vlaship.ai.proposal.mcp.server.mapper.ProposalMapper;
-import dev.vlaship.ai.proposal.mcp.server.model.Account;
-import dev.vlaship.ai.proposal.mcp.server.model.Client;
-import dev.vlaship.ai.proposal.mcp.server.model.Model;
 import dev.vlaship.ai.proposal.mcp.server.model.Proposal;
-import dev.vlaship.ai.proposal.mcp.server.model.Risk;
-import dev.vlaship.ai.proposal.mcp.server.model.Security;
+import dev.vlaship.ai.proposal.mcp.server.repository.ProposalRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.UUID;
 
 import lombok.RequiredArgsConstructor;
@@ -29,68 +28,101 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class ProposalService {
 
+    private final ProposalRepository repository;
     private final ProposalMapper mapper;
 
     public List<ClientResponse> getClientsByFaId(FaIdRequest req) {
         log.debug("getClientsByFaId faId={}", req.faId());
-        var faId = req.faId();
-        var models = List.of(
-                new Client("C-" + faId + "-1", "Client One"),
-                new Client("C-" + faId + "-2", "Client Two")
-        );
-        log.info("getClientsByFaId results={} for faId={}", models.size(), faId);
-        return models.stream().map(mapper::toResponse).toList();
+        var clients = repository.findClientsByFaId(req.faId());
+        log.info("getClientsByFaId results={} for faId={}", clients.size(), req.faId());
+        return clients.stream().map(mapper::toResponse).toList();
     }
 
     public List<AccountResponse> getAccountsByClient(ClientRequest clientReq) {
         log.debug("getAccountsByClient clientReq={}", clientReq);
-        var client = mapper.toModel(clientReq);
-        var models = List.of(
-                new Account(client.id() + "-A1", "OPEN"),
-                new Account(client.id() + "-A2", "CLOSED")
-        );
-        log.info("getAccountsByClient results={} for clientId={}", models.size(), client.id());
-        return models.stream().map(mapper::toResponse).toList();
+        ensureClientExists(clientReq.id());
+        var accounts = repository.findAccountsByClientId(clientReq.id());
+        log.info("getAccountsByClient results={} for clientId={}", accounts.size(), clientReq.id());
+        return accounts.stream().map(mapper::toResponse).toList();
     }
 
     public List<RiskResponse> getRisksByClient(ClientRequest clientReq) {
         log.debug("getRisksByClient clientReq={}", clientReq);
-        var models = List.of(
-                new Risk("R1", "Conservative"),
-                new Risk("R2", "Moderate"),
-                new Risk("R3", "Aggressive")
-        );
-        log.info("getRisksByClient results={} for clientId={}", models.size(), clientReq.id());
-        return models.stream().map(mapper::toResponse).toList();
+        ensureClientExists(clientReq.id());
+        var risks = repository.findAllRisks();
+        log.info("getRisksByClient results={} for clientId={}", risks.size(), clientReq.id());
+        return risks.stream().map(mapper::toResponse).toList();
     }
 
     public List<ModelResponse> getModelsByRisk(RiskRequest riskReq) {
         log.debug("getModelsByRisk riskReq={}", riskReq);
-        var risk = mapper.toModel(riskReq);
-        var base = List.of(
-                new Security("S1", "AAPL", "037833100", "US0378331005"),
-                new Security("S2", "MSFT", "594918104", "US5949181045")
-        );
-        var models = List.of(
-                new Model(risk.id() + "-M1", base),
-                new Model(risk.id() + "-M2", List.of(
-                        new Security("S3", "GOOGL", "02079K305", "US02079K3059")
-                ))
-        );
-        log.info("getModelsByRisk results={} for riskId={}", models.size(), risk.id());
+        ensureRiskExists(riskReq.id());
+        var models = repository.findModelsByRiskId(riskReq.id());
+        log.info("getModelsByRisk results={} for riskId={}", models.size(), riskReq.id());
         return models.stream().map(mapper::toResponse).toList();
     }
 
+    @Transactional
     public ProposalResponse createProposal(CreateProposalRequest req) {
         log.debug("createProposal req={}", req);
+        var proposal = toProposal("P-" + UUID.randomUUID(), "CREATED", req);
+        var saved = repository.insertProposal(proposal);
+        log.info("createProposal created id={}", saved.id());
+        return mapper.toResponse(saved);
+    }
+
+    public ProposalResponse getProposal(String id) {
+        return repository.findProposalById(id)
+                .map(mapper::toResponse)
+                .orElseThrow(() -> new NoSuchElementException("Proposal not found: " + id));
+    }
+
+    public List<ProposalResponse> listProposals(String clientId) {
+        ensureClientExists(clientId);
+        return repository.findProposalsByClientId(clientId).stream()
+                .map(mapper::toResponse)
+                .toList();
+    }
+
+    @Transactional
+    public ProposalResponse updateProposal(UpdateProposalRequest req) {
+        log.debug("updateProposal req={}", req);
+        if (repository.findProposalById(req.id()).isEmpty()) {
+            throw new NoSuchElementException("Proposal not found: " + req.id());
+        }
+        var proposal = toProposal(req.id(), "UPDATED", req);
+        var saved = repository.updateProposal(proposal);
+        log.info("updateProposal updated id={}", saved.id());
+        return mapper.toResponse(saved);
+    }
+
+    private Proposal toProposal(String id, String status, CreateProposalRequest req) {
+        ensureClientExists(req.client().id());
+        ensureRiskExists(req.risk().id());
+        for (var account : req.accounts()) {
+            repository.findAccountById(account.id())
+                    .orElseThrow(() -> new NoSuchElementException("Account not found: " + account.id()));
+        }
         var client = mapper.toModel(req.client());
         var risk = mapper.toModel(req.risk());
         var amount = mapper.toModel(req.amount());
         var accounts = req.accounts().stream().map(mapper::toModel).toList();
         var securities = req.securities().stream().map(mapper::toModel).toList();
-        var id = "P-" + UUID.randomUUID();
-        var proposal = new Proposal(id, "CREATED", client, accounts, risk, securities, amount);
-        log.info("createProposal created id={}", id);
-        return mapper.toResponse(proposal);
+        return new Proposal(id, status, client, accounts, risk, securities, amount);
+    }
+
+    private Proposal toProposal(String id, String status, UpdateProposalRequest req) {
+        return toProposal(id, status, new CreateProposalRequest(
+                req.client(), req.accounts(), req.risk(), req.securities(), req.amount()));
+    }
+
+    private void ensureClientExists(String clientId) {
+        repository.findClientById(clientId)
+                .orElseThrow(() -> new NoSuchElementException("Client not found: " + clientId));
+    }
+
+    private void ensureRiskExists(String riskId) {
+        repository.findRiskById(riskId)
+                .orElseThrow(() -> new NoSuchElementException("Risk not found: " + riskId));
     }
 }

@@ -11,7 +11,7 @@ This file holds all plans for the assistant:
 
 ## Part 1. Spring AI and MCP feature backlog
 
-**Status:** P00–P02 are `DONE`. P03–P09 are an idea backlog.  
+**Status:** P00–P03 are `DONE`. P04–P09 are an idea backlog.  
 **Scope:** Pet project to explore **Spring Boot 4.2**, **Spring AI 2.1**, and **MCP (Streamable HTTP)**.
 
 ### Pet-project principles (no overengineering)
@@ -44,7 +44,7 @@ This file holds all plans for the assistant:
 | 0 | P00 | Proposal creation UX (confirmation card + builder) | Human-in-the-loop `ToolCallDecisions` + MCP REST | DONE | M |
 | 1 | P01 | Structured output and AI auto-drafting | `ChatClient.entity()`, `BeanOutputConverter`, JSON Schema | DONE | S |
 | 1 | P02 | Agent transparency and stream UX | Custom `StreamAdvisor`, NDJSON tool events, stream cancel | DONE | S |
-| 2 | P03 | PostgreSQL persistence, validation, Text-to-SQL, and guardrails | `mcp-server` JDBC + `@McpTool` rules + `queryData` + `SafeGuardAdvisor` | IDEA | M |
+| 2 | P03 | PostgreSQL persistence, validation, Text-to-SQL, and guardrails | `mcp-server` JDBC + `@McpTool` rules + `queryData` + `SafeGuardAdvisor` | DONE | M |
 | 2 | P04 | Modular RAG and inline citations | `RetrievalAugmentationAdvisor`, `RewriteQueryTransformer`, `Filter.Expression` | IDEA | M |
 | 3 | P05 | Full MCP protocol showcase | `@McpResource`, `@McpPrompt` UI, `@McpComplete`, `@McpSampling`, `@McpElicitation` | IDEA | M |
 | 3 | P06 | Multimodal input and voice | `UserMessage` `Media`, Tika PDF reader, `TranscriptionModel` / Web Speech | IDEA | M |
@@ -619,3 +619,84 @@ Advisors cannot see which MCP tools the agent calls during `/ask/stream`, and th
 
 **Files:**
 - Modify: `AGENTS.md`, `README.md`, `docs/roadmap.md` (status `DONE` after Round 2 review LGTM)
+
+---
+
+### P03. PostgreSQL persistence, validation, Text-to-SQL, and guardrails
+
+#### P03 spec
+
+**Date:** 2026-12-05  
+**Status:** DONE
+
+##### Intent
+
+`mcp-server` still invents clients, accounts, risks, and models in memory and drops created proposals. Practice Spring Data JDBC + Liquibase on the shared PostgreSQL instance, add deterministic validation/metrics tools, a safe read-only Text-to-SQL tool, and Spring AI `SafeGuardAdvisor` with `<data>` prompt boundaries.
+
+##### Goals
+
+- Persist domain data in schema `mcp` with CSV seed data that keeps demo IDs (`C-FA01-1`, …).
+- Persist proposals; expose `getProposal`, `listProposals`, `updateProposal` (MCP + REST).
+- Gate `createProposal` and `updateProposal` with confirmation tools from `spring.ai.tools.confirmation.tools`.
+- Add `validateProposal` and `calculateMetrics` (Java calculates; LLM explains).
+- Add `queryData` over read-only views with SELECT-only guards.
+- Add `SafeGuardAdvisor` and `<data>` delimiters around RAG/tool payloads.
+
+##### Non-goals
+
+- Proposal edit UI in the builder panel.
+- Enterprise auth, WORM archives, or PostgreSQL-backed pending confirmations.
+- Natural-language-to-SQL LLM helper (accept SQL string with guards only).
+
+##### Constraints
+
+- Keep `/ask`, `/ask/stream`, `/ask/decisions`, MCP `/api/*`, and existing FA01 contracts green.
+- Draft ChatClient excludes every confirmation write tool.
+- Follow ASD-STE100 / УТР in docs; do not add `Co-authored-by` trailers.
+
+##### Design
+
+1. **AI-0301** – Liquibase schema `mcp`, JDBC repositories, CRUD tools/REST, confirmation policy reads configured tool names.
+2. **AI-0302** – `validateProposal` / `calculateMetrics` `@McpTool`s; system prompt runs validate before create/update.
+3. **AI-0303** – `queryData` on `v_clients` / `v_accounts` / `v_proposals` with SELECT-only, forced LIMIT, read-only TX.
+4. **AI-0304** – `SafeGuardAdvisor` on `proposalAssistantChatClient` + `<data>` wrappers in system/QA prompt.
+
+---
+
+#### P03 implementation plan
+
+> **Workspace skills:** `.agents/skills/mcp-tool-authoring/SKILL.md` for MCP tools; keep assistant tests under `assistant/src/test`.
+
+**Architecture:** Move `ProposalService` onto JDBC. Add validation/metrics/query services. Wire confirmation list + `SafeGuardAdvisor` in `AssistantConfiguration`. Use Testcontainers PostgreSQL for mcp-server `@SpringBootTest`.
+
+##### Global Constraints
+
+- Seed FA01/FA02 IDs so existing controller/tool tests stay stable.
+- Do not wipe open confirmation cards from unrelated paths.
+- Keep `cd mcp-server; mvn clean test` and `cd assistant; mvn clean test` green.
+
+##### Review Focus
+
+- Write tools pause for confirmation; draft client cannot call them.
+- `queryData` rejects non-SELECT and non-view tables.
+- SafeGuard sensitive words do not appear in the system prompt.
+
+###### Task 1: JDBC + Liquibase + proposal CRUD
+
+**Files:** mcp-server pom/yml/Liquibase/CSV, repositories, `ProposalService`, `McpTools`, `ProposalController`, assistant confirmation policy + yml, docker-compose, example.env, Testcontainers tests.
+
+###### Task 2: validateProposal + calculateMetrics
+
+**Files:** new DTOs/services, `McpTools`, `AssistantConstants` system prompt, unit tests.
+
+###### Task 3: queryData
+
+**Files:** `QueryDataService`, `McpTools`, unit tests for SQL guards.
+
+###### Task 4: SafeGuardAdvisor + delimiters
+
+**Files:** `AssistantConfiguration`, `AssistantConstants`, QA prompt template, assistant unit tests.
+
+###### Task 5: Docs
+
+**Files:** `AGENTS.md`, `README.md`, `docs/roadmap.md` (status `DONE` after review LGTM).
