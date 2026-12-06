@@ -11,7 +11,7 @@ This file holds all plans for the assistant:
 
 ## Part 1. Spring AI and MCP feature backlog
 
-**Status:** P00–P07 are `DONE`. P08–P09 are an idea backlog.  
+**Status:** P00–P08 are `DONE`. P09 is an idea backlog.  
 **Scope:** Pet project to explore **Spring Boot 4.2**, **Spring AI 2.1**, and **MCP (Streamable HTTP)**.
 
 ### Pet-project principles (no overengineering)
@@ -49,7 +49,7 @@ This file holds all plans for the assistant:
 | 3 | P05 | Full MCP protocol showcase | `@McpResource`, `@McpPrompt` UI, `@McpComplete`, `@McpSampling`, `@McpElicitation` | DONE | M |
 | 3 | P06 | Multimodal input and voice | `UserMessage` `Media`, Tika PDF reader, `TranscriptionModel` / Web Speech | DONE | M |
 | 4 | P07 | Agentic workflows and client memory | Evaluator-Optimizer loop, model routing, custom memory `Advisor` | DONE | M |
-| 4 | P08 | Spring AI Evaluators and GenAI observability | `RelevancyEvaluator`, `FactCheckingEvaluator`, Micrometer `gen_ai.*` + OTel | IDEA | S |
+| 4 | P08 | Spring AI Evaluators and GenAI observability | `RelevancyEvaluator`, `FactCheckingEvaluator`, Micrometer `gen_ai.*` + Zipkin | DONE | S |
 | 5 | P09 | External search tool and generative UI charts | `ToolSearchToolCallingAdvisor`, `@Cacheable` external tool, inline chart specs in chat | IDEA | M |
 
 ---
@@ -1015,6 +1015,81 @@ Practice classic agentic patterns with Spring AI `ChatClient`: Evaluator-Optimiz
 ###### Task 3: Client memory Advisor + deny note
 
 **Files:** Liquibase, entity/repo/service, `ClientMemoryAdvisor`, `ChatAssistantService` decide path, UI confirmation card, Vitest.
+
+###### Task 4: Docs
+
+**Files:** `AGENTS.md`, `README.md`, `docs/roadmap.md` (`DONE` after green tests / LGTM).
+
+---
+
+### P08. Spring AI Evaluators and GenAI observability
+
+#### P08 spec
+
+**Date:** 2026-12-06  
+**Status:** DONE
+
+##### Intent
+
+Practice Spring AI's native `Evaluator` API for non-deterministic RAG grounding checks, and add lightweight GenAI observability (Micrometer `gen_ai.*` + Zipkin) plus a one-click chat session-event dump for local prompt debugging.
+
+##### Goals
+
+- Opt-in Maven profile `-Pevals` runs reference scenarios with `RelevancyEvaluator` and `FactCheckingEvaluator` (and expected tool-name checks) against Ollama or OpenRouter.
+- Optional Docker Compose profile `observability` runs Zipkin; Spring profile `observability` enables chat/tool observation content logging and 100% trace sampling.
+- `GET /chats/{chatId}/trace` returns `ai_session_event` turns/tool calls as JSON; UI exposes a one-click Trace action.
+
+##### Non-goals
+
+- Arize Phoenix or Grafana Tempo.
+- Always-on prompt/completion logging in the default profile.
+- Forcing live-LLM evals in GitHub Actions CI.
+- Changing `/ask`, `/ask/stream`, `/ask/decisions`, or MCP tool contracts.
+
+##### Constraints
+
+- Keep `mvn clean test` (without `-Pevals`) and UI Vitest gates green.
+- Content logging only under Spring profile `observability`.
+- Trace endpoint requires `X-User-Id` and chat ownership (same as `GET /chats/{chatId}`).
+- Follow ASD-STE100 / УТР in docs; do not add `Co-authored-by` trailers.
+
+##### Design
+
+1. **AI-0801** – Surefire excludes `**/evals/**` by default; profile `evals` includes them. Scenarios use Spring AI evaluators; gate with reachable Ollama or `OPENROUTER_API_KEY`.
+2. **AI-0802** – `spring-boot-starter-zipkin` + `application-observability.yml` + Compose service `zipkin` under `--profile observability`.
+3. **AI-0803** – Repository reads all `ai_session_event` rows for the session; controller returns `ChatTraceResponse`; UI Trace button fetches and shows JSON.
+
+---
+
+#### P08 implementation plan
+
+> **Workspace skills:** `.agents/skills/ui-test-suite/SKILL.md` for UI tests; assistant tests under `assistant/src/test`.
+
+**Architecture:** Add opt-in Evaluator ITs under `evals/`. Wire Zipkin/Micrometer via Boot starter and an observability profile. Expose chat session-event JSON for local debugging.
+
+##### Global Constraints
+
+- Default CI and `mvn clean test` must not call a live LLM.
+- Observation content logging stays off unless profile `observability` is active.
+- Trace JSON is scoped to the advising user who owns the chat.
+
+##### Review Focus
+
+- `-Pevals` is opt-in; default Surefire excludes eval packages.
+- Zipkin is optional Compose profile; assistant starts without it.
+- Trace endpoint 404s for unknown chat or wrong user; UI Trace disabled without a real chat id.
+
+###### Task 1: Roadmap + Evaluator tests (`-Pevals`)
+
+**Files:** `docs/roadmap.md`, `assistant/pom.xml`, `assistant/src/test/java/.../evals/*`, fixtures.
+
+###### Task 2: Zipkin + observation profile
+
+**Files:** `assistant/pom.xml`, `application-observability.yml`, `docker-compose.yaml`, `example.env`, README.
+
+###### Task 3: Chat trace API + UI
+
+**Files:** `ChatMemoryRepository`, `ChatDirectoryService`, `ChatDirectoryController`, DTOs, tests, `ui/src/api.ts`, UI components, Vitest, `http/ask.http`.
 
 ###### Task 4: Docs
 

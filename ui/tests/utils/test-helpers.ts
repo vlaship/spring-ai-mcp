@@ -86,6 +86,7 @@ export const domUtils = {
         </div>
         <div id="chat-panel">
           <div id="chat-panel-title">Chat</div>
+          <button id="chatTraceButton" type="button" disabled>Trace</button>
           <div id="chat-history"></div>
           <div id="mcpPromptChips" class="mcp-prompt-chips" hidden></div>
           <form id="message-form">
@@ -114,6 +115,7 @@ export const domUtils = {
       chatCount: document.getElementById('chat-count') as HTMLElement,
       newChatButton: document.getElementById('new-chat-button') as HTMLButtonElement,
       chatPanelTitle: document.getElementById('chat-panel-title') as HTMLElement,
+      chatTraceButton: document.getElementById('chatTraceButton') as HTMLButtonElement,
       chatHistory: document.getElementById('chat-history') as HTMLElement,
       messageForm: document.getElementById('message-form') as HTMLFormElement,
       messageInput: document.getElementById('message-input') as HTMLTextAreaElement,

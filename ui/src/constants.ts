@@ -16,6 +16,7 @@ export const DOM_SELECTORS = {
   chatCount: '#chatCount',
   newChatButton: '#newChat',
   chatPanelTitle: '#chatPanelTitle',
+  chatTraceButton: '#chatTraceButton',
   chatHistory: '#chatHistory',
   messageForm: '#messageForm',
   messageInput: '#messageInput',

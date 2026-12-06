@@ -22,7 +22,7 @@ This repository hosts two Spring Boot applications and one TypeScript web UI for
 - **Frontend**: Node.js 22+, TypeScript `7.0`, Vitest `5`, Happy DOM, MSW, Fast-Check.
 - **Commands**:
   - `mcp-server`: `cd mcp-server; mvn clean test` and `mvn spring-boot:run`
-  - `assistant`: `cd assistant; mvn clean test` and `mvn spring-boot:run -Dspring-boot.run.profiles=ollama`
+  - `assistant`: `cd assistant; mvn clean test` (excludes `**/evals/**`) and `mvn spring-boot:run -Dspring-boot.run.profiles=ollama`. Opt-in Evaluator scenarios: `mvn test -Pevals` with Ollama running or `OPENROUTER_API_KEY` set (prefers Ollama when reachable).
   - `ui`: `cd ui; npm ci; npm run build:all; npm run type-check; npm run test:ci` and `npm start`
 
 ## Assistant Application (`assistant/`)
@@ -43,6 +43,7 @@ This repository hosts two Spring Boot applications and one TypeScript web UI for
   - `GET /users` (`ChatDirectoryController`) – lists demo financial advisors.
   - `GET /chats` (`ChatDirectoryController`) – lists chat summaries for `X-User-Id`.
   - `GET /chats/{chatId}` (`ChatDirectoryController`) – returns message history for `X-User-Id` and `chatId`.
+  - `GET /chats/{chatId}/trace` (`ChatDirectoryController`) – dumps `ai_session_event` rows (all event types) as JSON for local prompt debugging; requires `X-User-Id` and chat ownership.
   - `GET /mcp/prompts` (`McpPromptController`) – lists MCP prompts from the connected `proposal-mcp` client; requires `X-User-Id`.
   - `POST /mcp/prompts/{name}` (`McpPromptController`) – renders a prompt with optional `arguments` map; requires `X-User-Id`.
 - **Spring AI Configuration (`AssistantConfiguration`)**:
@@ -57,8 +58,9 @@ This repository hosts two Spring Boot applications and one TypeScript web UI for
   - `openrouter`: OpenRouter gateway at `https://openrouter.ai/api/v1` (`openai/gpt-4o-mini` chat + `openai/text-embedding-3-small`, 1536 dimensions, `vector_store_large`; configurable via `OPENROUTER_*` env vars).
   - `llm-studio`: OpenAI-compatible LM Studio at `http://127.0.0.1:12345/v1` (768 dimensions, `vector_store_small`).
   - `docker`: container environment overrides (`MCP_SERVER_URL=http://mcp-server:8082/mcp`).
+  - `observability`: enables Spring AI chat/tool observation content logging and 100% Micrometer/Zipkin sampling (`application-observability.yml`, `ZIPKIN_ENDPOINT`). Pair with Compose profile `observability` (`docker compose --profile observability up zipkin`).
 - **Database Prerequisites**:
-  - Liquibase (`db/changelog/db.changelog-master.yaml`) creates `users`, `chats`, `spring_ai_chat_memory`, `ai_session`, `ai_session_index`, `ai_session_event`, `advisor_memory`, `vector_store_small`, and `vector_store_large`, and loads `users.csv`. New turns are stored in `ai_session_event`. `GET /chats/{chatId}` reads that log and the older `spring_ai_chat_memory` rows.
+  - Liquibase (`db/changelog/db.changelog-master.yaml`) creates `users`, `chats`, `spring_ai_chat_memory`, `ai_session`, `ai_session_index`, `ai_session_event`, `advisor_memory`, `vector_store_small`, and `vector_store_large`, and loads `users.csv`. New turns are stored in `ai_session_event`. `GET /chats/{chatId}` reads that log and the older `spring_ai_chat_memory` rows. `GET /chats/{chatId}/trace` returns all `ai_session_event` types for the session.
   - Before first startup, create the target schema and `vector` extension in PostgreSQL:
 
   ```sql
@@ -92,11 +94,11 @@ Advisors use chat and a proposal builder.
 
 1. **Confirmation card.** When a chat answer ends with `pendingToolCalls`, the chat shows the tool name and the arguments. **Allow** and **Deny** send one `POST /ask/decisions` request for every call that needs confirmation. An optional deny note is stored in long-term advisor memory. A page reload clears the card. HTTP 404 from `/ask/decisions` also clears the card.
 2. **Proposal builder.** The side panel loads clients, accounts, risks, and models from MCP REST (`/api/clients`, `/api/accounts`, `/api/risks`, `/api/models`). The advisor enters a 4-character `faId`, selects the fields, and submits. Submit calls `POST /api/proposals`. **Fill form with AI** posts to assistant `POST /proposals/draft`. **Challenge this proposal** posts to `POST /proposals/critique`. **Generate rationale** posts to `POST /proposals/rationale`. The builder does not remove an open confirmation card.
-3. **Chat.** Chat stays available for questions and recommendations. Completed answers may show suggestion chips that send the next message and compact RAG source chips from retrieved documents. MCP quick-prompt chips (from `GET /mcp/prompts`) fill the composer with a rendered prompt. During `/ask/stream`, the bubble shows live tool progress (`Calling \`getAccountsByClient\`…`). A **Stop** button aborts the fetch and cancels the backend stream; partial streamed text is kept. **Attach** uploads images/PDFs via `POST /ask/multimodal`. **Mic** uses the browser Web Speech API to fill the composer (no auto-send).
+3. **Chat.** Chat stays available for questions and recommendations. Completed answers may show suggestion chips that send the next message and compact RAG source chips from retrieved documents. MCP quick-prompt chips (from `GET /mcp/prompts`) fill the composer with a rendered prompt. During `/ask/stream`, the bubble shows live tool progress (`Calling \`getAccountsByClient\`…`). A **Stop** button aborts the fetch and cancels the backend stream; partial streamed text is kept. **Attach** uploads images/PDFs via `POST /ask/multimodal`. **Mic** uses the browser Web Speech API to fill the composer (no auto-send). **Trace** downloads `GET /chats/{chatId}/trace` JSON for the active saved chat.
 
 MCP tools and the assistant confirmation policy stay in place.
 
-Spec and backlog: [docs/roadmap.md](./docs/roadmap.md) (P00–P07 are DONE).
+Spec and backlog: [docs/roadmap.md](./docs/roadmap.md) (P00–P08 are DONE).
 
 ## Coding Conventions
 

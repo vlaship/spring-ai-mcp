@@ -20,6 +20,11 @@ GET {{ASSISTANT_URL}}/chats/{{CHAT_ID}}
 X-User-Id: {{USER_ID}}
 Accept: application/json
 
+### Dump chat session-event trace JSON (ai_session_event)
+GET {{ASSISTANT_URL}}/chats/{{CHAT_ID}}/trace
+X-User-Id: {{USER_ID}}
+Accept: application/json
+
 ### Ask the assistant synchronously
 GET {{ASSISTANT_URL}}/ask?question={{QUESTION1}}
 X-User-Id: {{USER_ID}}

@@ -4,6 +4,7 @@ import static dev.vlaship.ai.proposal.assistant.AssistantConstants.USER_HEADER;
 
 import dev.vlaship.ai.proposal.assistant.dto.ChatMessageResponse;
 import dev.vlaship.ai.proposal.assistant.dto.ChatSummaryResponse;
+import dev.vlaship.ai.proposal.assistant.dto.ChatTraceResponse;
 import dev.vlaship.ai.proposal.assistant.model.User;
 import dev.vlaship.ai.proposal.assistant.service.ChatDirectoryService;
 import jakarta.validation.constraints.NotNull;
@@ -38,5 +39,13 @@ public class ChatDirectoryController {
             @PathVariable("chatId") UUID chatId
     ) {
         return chatDirectoryService.findChatHistory(userId, chatId);
+    }
+
+    @GetMapping("/chats/{chatId}/trace")
+    public ChatTraceResponse chatTrace(
+            @RequestHeader(name = USER_HEADER) @NotNull UUID userId,
+            @PathVariable("chatId") UUID chatId
+    ) {
+        return chatDirectoryService.findChatTrace(userId, chatId);
     }
 }

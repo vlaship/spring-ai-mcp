@@ -20,6 +20,7 @@ export function getDOMElements(): DOMElements {
     chatCount: getRequiredElement<HTMLElement>(DOM_SELECTORS.chatCount),
     newChatButton: getRequiredElement<HTMLButtonElement>(DOM_SELECTORS.newChatButton),
     chatPanelTitle: getRequiredElement<HTMLElement>(DOM_SELECTORS.chatPanelTitle),
+    chatTraceButton: getOptionalElement<HTMLButtonElement>(DOM_SELECTORS.chatTraceButton),
     chatHistory: getRequiredElement<HTMLElement>(DOM_SELECTORS.chatHistory),
     messageForm: getRequiredElement<HTMLFormElement>(DOM_SELECTORS.messageForm),
     messageInput: getRequiredElement<HTMLTextAreaElement>(DOM_SELECTORS.messageInput),
