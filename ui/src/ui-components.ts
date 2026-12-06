@@ -1,4 +1,5 @@
 import type {
+  ChartBlock,
   PendingToolCall,
   RagCitation,
   User,
@@ -155,6 +156,11 @@ export class UIComponents {
       fragment.appendChild(this.createCitationChips(citations));
     }
 
+    const charts = options.charts ?? [];
+    if (charts.length > 0 && !hasPending) {
+      fragment.appendChild(this.createChartBlocks(charts));
+    }
+
     this.chatHistory.appendChild(fragment);
     scrollToBottom(this.chatHistory);
   }
@@ -208,6 +214,148 @@ export class UIComponents {
     });
 
     return row;
+  }
+
+  private createChartBlocks(charts: readonly ChartBlock[]): HTMLElement {
+    const row = document.createElement('div');
+    row.className = CSS_CLASSES.chartBlocks;
+    row.setAttribute('aria-label', 'Charts');
+
+    charts.forEach((chart) => {
+      if (!chart.segments?.length) {
+        return;
+      }
+
+      const block = document.createElement('div');
+      block.className = CSS_CLASSES.chartBlock;
+
+      const titleText = chart.title?.trim();
+      if (titleText) {
+        const title = document.createElement('div');
+        title.className = CSS_CLASSES.chartBlockTitle;
+        title.textContent = titleText;
+        block.appendChild(title);
+      }
+
+      if (chart.type === 'donut') {
+        block.appendChild(this.createDonutChart(chart));
+      } else {
+        block.appendChild(this.createBarChart(chart));
+      }
+
+      row.appendChild(block);
+    });
+
+    return row;
+  }
+
+  private createBarChart(chart: ChartBlock): HTMLElement {
+    const list = document.createElement('div');
+    list.className = CSS_CLASSES.chartBlockBars;
+    const max = Math.max(...chart.segments.map((segment) => segment.value), 0);
+
+    chart.segments.forEach((segment) => {
+      const row = document.createElement('div');
+      row.className = CSS_CLASSES.chartBlockBarRow;
+
+      const label = document.createElement('span');
+      label.className = CSS_CLASSES.chartBlockBarLabel;
+      label.textContent = segment.label;
+      row.appendChild(label);
+
+      const track = document.createElement('div');
+      track.className = CSS_CLASSES.chartBlockBarTrack;
+      const fill = document.createElement('div');
+      fill.className = CSS_CLASSES.chartBlockBarFill;
+      const width = max > 0 ? Math.max(2, (segment.value / max) * 100) : 0;
+      fill.style.width = `${width}%`;
+      if (segment.color?.trim()) {
+        fill.style.backgroundColor = segment.color.trim();
+      }
+      track.appendChild(fill);
+      row.appendChild(track);
+
+      const value = document.createElement('span');
+      value.className = CSS_CLASSES.chartBlockBarValue;
+      value.textContent = String(segment.value);
+      row.appendChild(value);
+
+      list.appendChild(row);
+    });
+
+    return list;
+  }
+
+  private createDonutChart(chart: ChartBlock): HTMLElement {
+    const wrap = document.createElement('div');
+    wrap.className = CSS_CLASSES.chartBlockDonut;
+
+    const colors = ['#f97316', '#0ea5e9', '#22c55e', '#a855f7', '#eab308', '#64748b'];
+    wrap.appendChild(this.createDonutSvg(chart, colors));
+    wrap.appendChild(this.createDonutLegend(chart, colors));
+    return wrap;
+  }
+
+  private createDonutSvg(chart: ChartBlock, colors: readonly string[]): SVGSVGElement {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 120 120');
+    svg.setAttribute('class', CSS_CLASSES.chartBlockSvg);
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', chart.title?.trim() || 'Donut chart');
+
+    const total = chart.segments.reduce((sum, segment) => sum + segment.value, 0);
+    const radius = 40;
+    const circumference = 2 * Math.PI * radius;
+    let offset = 0;
+
+    chart.segments.forEach((segment, index) => {
+      const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      circle.setAttribute('cx', '60');
+      circle.setAttribute('cy', '60');
+      circle.setAttribute('r', String(radius));
+      circle.setAttribute('fill', 'none');
+      circle.setAttribute('stroke-width', '18');
+      const color = segment.color?.trim() || colors[index % colors.length]!;
+      circle.setAttribute('stroke', color);
+      const length = total > 0 ? (segment.value / total) * circumference : 0;
+      circle.setAttribute('stroke-dasharray', `${length} ${circumference - length}`);
+      circle.setAttribute('stroke-dashoffset', String(-offset));
+      circle.setAttribute('transform', 'rotate(-90 60 60)');
+      svg.appendChild(circle);
+      offset += length;
+    });
+
+    return svg;
+  }
+
+  private createDonutLegend(chart: ChartBlock, colors: readonly string[]): HTMLElement {
+    const legend = document.createElement('ul');
+    legend.className = CSS_CLASSES.chartBlockLegend;
+    legend.setAttribute('aria-label', 'Chart legend');
+
+    chart.segments.forEach((segment, index) => {
+      const item = document.createElement('li');
+      item.className = CSS_CLASSES.chartBlockLegendItem;
+
+      const swatch = document.createElement('span');
+      swatch.className = CSS_CLASSES.chartBlockLegendSwatch;
+      swatch.style.backgroundColor = segment.color?.trim() || colors[index % colors.length]!;
+      item.appendChild(swatch);
+
+      const label = document.createElement('span');
+      label.className = CSS_CLASSES.chartBlockLegendLabel;
+      label.textContent = segment.label;
+      item.appendChild(label);
+
+      const value = document.createElement('span');
+      value.className = CSS_CLASSES.chartBlockLegendValue;
+      value.textContent = String(segment.value);
+      item.appendChild(value);
+
+      legend.appendChild(item);
+    });
+
+    return legend;
   }
 
   private createConfirmationCard(

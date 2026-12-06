@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createUIComponents } from '../../src/ui-components.js';
-import type { Message, PendingToolCall } from '../../src/types.js';
+import type { ChartBlock, Message, PendingToolCall } from '../../src/types.js';
 
 const call: PendingToolCall = {
   key: 'call-1',
@@ -139,6 +139,51 @@ describe('confirmation card', () => {
       onSuggestion,
     });
     expect(history.querySelector('.suggestion-chips')).toBeNull();
+  });
+
+  it('renders bar and donut charts and hides them while a confirmation card is open', () => {
+    const { history, ui } = mount();
+    const messages: Message[] = [{
+      id: 'm1',
+      role: 'assistant',
+      content: 'Here is the mix.',
+      timestamp: null,
+      status: 'complete',
+    }];
+    const charts: ChartBlock[] = [
+      {
+        type: 'bar',
+        title: 'Allocation',
+        segments: [
+          { label: 'Equity', value: 60 },
+          { label: 'Bond', value: 40 },
+        ],
+      },
+      {
+        type: 'donut',
+        title: 'Mix',
+        segments: [{ label: 'Cash', value: 10 }],
+      },
+    ];
+
+    ui.renderChatHistory(messages, { charts });
+    expect(history.querySelectorAll('.chart-block')).toHaveLength(2);
+    expect(history.querySelector('.chart-block__title')?.textContent).toBe('Allocation');
+    expect(history.querySelectorAll('.chart-block__bar-row')).toHaveLength(2);
+    expect(history.querySelector('.chart-block__svg')).not.toBeNull();
+    expect(history.querySelector('.chart-block__legend-label')?.textContent).toBe('Cash');
+    expect(history.querySelector('.chart-block__legend-value')?.textContent).toBe('10');
+
+    ui.renderChatHistory(messages, {
+      charts: [
+        ...charts,
+        { type: 'donut', title: 'Empty', segments: [] },
+      ],
+    });
+    expect(history.querySelectorAll('.chart-block')).toHaveLength(2);
+
+    ui.renderChatHistory(messages, { pendingToolCalls: [call], charts });
+    expect(history.querySelector('.chart-blocks')).toBeNull();
   });
 
   it('renders citation chips with title fallback and hides them while a confirmation card is open', () => {

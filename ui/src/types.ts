@@ -45,6 +45,18 @@ export interface RagCitation {
   readonly snippet?: string | null;
 }
 
+export interface ChartSegment {
+  readonly label: string;
+  readonly value: number;
+  readonly color?: string | null;
+}
+
+export interface ChartBlock {
+  readonly type: 'bar' | 'donut' | string;
+  readonly title?: string | null;
+  readonly segments: readonly ChartSegment[];
+}
+
 export interface StreamEvent {
   readonly chatId: string;
   readonly delta?: string;
@@ -54,6 +66,7 @@ export interface StreamEvent {
   readonly pendingToolCalls?: readonly PendingToolCall[] | null;
   readonly suggestions?: readonly string[] | null;
   readonly citations?: readonly RagCitation[] | null;
+  readonly charts?: readonly ChartBlock[] | null;
   readonly toolEvent?: ToolStreamEvent | null;
 }
 
@@ -63,6 +76,7 @@ export interface AskResponse {
   readonly pendingToolCalls?: readonly PendingToolCall[] | null;
   readonly suggestions?: readonly string[] | null;
   readonly citations?: readonly RagCitation[] | null;
+  readonly charts?: readonly ChartBlock[] | null;
 }
 
 export interface ProposalDraftResponse {
@@ -136,6 +150,7 @@ export interface AppState {
   readonly pendingToolCallsByChatId: Record<string, readonly PendingToolCall[]>;
   readonly suggestionsByChatId: Record<string, readonly string[]>;
   readonly citationsByChatId: Record<string, readonly RagCitation[]>;
+  readonly chartsByChatId: Record<string, readonly ChartBlock[]>;
 }
 
 export enum Theme {
@@ -261,6 +276,7 @@ export interface RenderOptions {
   readonly pendingToolCalls?: readonly PendingToolCall[];
   readonly suggestions?: readonly string[];
   readonly citations?: readonly RagCitation[];
+  readonly charts?: readonly ChartBlock[];
   readonly onDecision?: (allow: boolean, message?: string) => void;
   readonly onSuggestion?: (suggestion: string) => void;
   readonly isBusy?: boolean;

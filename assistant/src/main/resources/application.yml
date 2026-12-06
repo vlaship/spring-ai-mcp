@@ -2,6 +2,12 @@ assistant:
   utility:
     # Optional small/fast model for summarize, suggest, and RAG rewrite (same ChatModel bean).
     model: ${ASSISTANT_UTILITY_MODEL:}
+  external:
+    # Optional Tavily / Finnhub keys. Blank keys omit the tools at startup.
+    web-search-api-key: ${WEB_SEARCH_API_KEY:}
+    market-data-api-key: ${MARKET_DATA_API_KEY:}
+    tavily-base-url: ${TAVILY_BASE_URL:https://api.tavily.com}
+    finnhub-base-url: ${FINNHUB_BASE_URL:https://finnhub.io/api/v1}
 
 spring:
   application:
@@ -15,6 +21,13 @@ spring:
       # Dual openai+ollama starters default transcription to openai; disable unless openai profile.
       audio:
         transcription: none
+    chat:
+      client:
+        tool-search-advisor:
+          # Progressive tool disclosure (Lucene). Session id key matches SessionAdvisors.
+          enabled: true
+          tool-index-type: lucene
+          session-id-key-name: chat_memory_conversation_id
     tools:
       confirmation:
         # MCP tools cannot set requiresConfirmation on metadata; list names the model sees.

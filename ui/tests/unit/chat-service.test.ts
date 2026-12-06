@@ -933,6 +933,127 @@ describe('ChatService Unit Tests', () => {
       ]);
     });
 
+    it('stores charts from a completed stream event', async () => {
+      stateManager.setSelectedUserId('user1');
+      stateManager.setSelectedChatId('chat1');
+
+      const charts = [{
+        type: 'donut',
+        title: 'Mix',
+        segments: [{ label: 'Cash', value: 10 }],
+      }];
+      mockStreamAssistantResponse.mockImplementation(async function* () {
+        yield {
+          chatId: 'chat1',
+          done: true,
+          answer: 'Here is the mix.',
+          charts,
+        };
+      });
+
+      await chatService.sendMessage('Show mix');
+
+      expect(stateManager.getCharts('chat1')).toEqual(charts);
+    });
+
+    it('clears charts when the stream ends with pending tool calls', async () => {
+      stateManager.setSelectedUserId('user1');
+      stateManager.setSelectedChatId('chat1');
+      stateManager.setCharts('chat1', [{
+        type: 'bar',
+        title: 'Old',
+        segments: [{ label: 'Equity', value: 60 }],
+      }]);
+
+      mockStreamAssistantResponse.mockImplementation(async function* () {
+        yield {
+          chatId: 'chat1',
+          done: true,
+          pendingToolCalls: [{
+            key: 'call-1',
+            name: 'createProposal',
+            arguments: '{}',
+            requiresConfirmation: true,
+          }],
+          charts: [{
+            type: 'donut',
+            title: 'Should clear',
+            segments: [{ label: 'Cash', value: 10 }],
+          }],
+        };
+      });
+
+      await chatService.sendMessage('Create it');
+
+      expect(stateManager.getPendingToolCalls('chat1')).toHaveLength(1);
+      expect(stateManager.getCharts('chat1')).toEqual([]);
+    });
+
+    it('updates charts after decideToolCalls completes', async () => {
+      stateManager.setSelectedUserId('user1');
+      stateManager.setSelectedChatId('chat1');
+      stateManager.setPendingToolCalls('chat1', [{
+        key: 'call-1',
+        name: 'createProposal',
+        arguments: '{}',
+        requiresConfirmation: true,
+      }]);
+
+      const charts = [{
+        type: 'bar',
+        title: 'After allow',
+        segments: [{ label: 'Bond', value: 40 }],
+      }];
+      mockPostToolCallDecisions.mockResolvedValue({
+        chatId: 'chat1',
+        answer: 'Proposal created.',
+        pendingToolCalls: null,
+        charts,
+      });
+
+      await chatService.decideToolCalls(true);
+
+      expect(stateManager.getPendingToolCalls('chat1')).toEqual([]);
+      expect(stateManager.getCharts('chat1')).toEqual(charts);
+    });
+
+    it('clears charts when decideToolCalls returns another pending card', async () => {
+      stateManager.setSelectedUserId('user1');
+      stateManager.setSelectedChatId('chat1');
+      stateManager.setPendingToolCalls('chat1', [{
+        key: 'call-1',
+        name: 'createProposal',
+        arguments: '{}',
+        requiresConfirmation: true,
+      }]);
+      stateManager.setCharts('chat1', [{
+        type: 'bar',
+        title: 'Old',
+        segments: [{ label: 'Equity', value: 60 }],
+      }]);
+
+      mockPostToolCallDecisions.mockResolvedValue({
+        chatId: 'chat1',
+        answer: 'Need another check.',
+        pendingToolCalls: [{
+          key: 'call-2',
+          name: 'updateProposal',
+          arguments: '{}',
+          requiresConfirmation: true,
+        }],
+        charts: [{
+          type: 'donut',
+          title: 'Hidden',
+          segments: [{ label: 'Cash', value: 5 }],
+        }],
+      });
+
+      await chatService.decideToolCalls(true);
+
+      expect(stateManager.getPendingToolCalls('chat1')).toHaveLength(1);
+      expect(stateManager.getCharts('chat1')).toEqual([]);
+    });
+
     it('clears stale citations when a new message starts', async () => {
       stateManager.setSelectedUserId('user1');
       stateManager.setSelectedChatId('chat1');
