@@ -4,6 +4,7 @@ import type {
   User,
   Chat,
   ChatHistoryResponse,
+  ChatTraceResponse,
   StreamEvent,
   ProposalDraftResponse,
   ProposalCritiqueRequest,
@@ -76,6 +77,17 @@ export async function fetchChatHistory(
   userId: string
 ): Promise<readonly ChatHistoryResponse[]> {
   return fetchJson<ChatHistoryResponse[]>(`/chats/${chatId}`, {
+    headers: {
+      'X-User-Id': userId,
+    },
+  });
+}
+
+export async function fetchChatTrace(
+  chatId: string,
+  userId: string
+): Promise<ChatTraceResponse> {
+  return fetchJson<ChatTraceResponse>(`/chats/${chatId}/trace`, {
     headers: {
       'X-User-Id': userId,
     },

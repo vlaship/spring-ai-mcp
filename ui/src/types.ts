@@ -217,12 +217,30 @@ export interface McpPromptRenderResponse {
   readonly messages: readonly string[];
 }
 
+export interface ChatTraceEvent {
+  readonly seq: number;
+  readonly id: string;
+  readonly timestamp: string;
+  readonly eventType: string;
+  readonly messageType?: string | null;
+  readonly messageContent?: string | null;
+  readonly payload: unknown;
+  readonly synthetic: boolean;
+  readonly metadata: unknown;
+}
+
+export interface ChatTraceResponse {
+  readonly chatId: string;
+  readonly events: readonly ChatTraceEvent[];
+}
+
 export interface DOMElements {
   readonly userSelect: HTMLSelectElement;
   readonly chatList: HTMLElement;
   readonly chatCount: HTMLElement;
   readonly newChatButton: HTMLButtonElement;
   readonly chatPanelTitle: HTMLElement;
+  readonly chatTraceButton: HTMLButtonElement | null;
   readonly chatHistory: HTMLElement;
   readonly messageForm: HTMLFormElement;
   readonly messageInput: HTMLTextAreaElement;

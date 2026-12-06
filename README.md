@@ -17,7 +17,7 @@ Demo workspace showcasing AI-assisted workflows for **Finance Proposal Assistant
 
 | Folder | Description |
 | --- | --- |
-| `assistant/` | Spring Boot assistant service (`proposal-assistant-service`) with chat, draft/critique/rationale, multimodal, memory, and embedding APIs (`/ask`, `/ask/stream`, `/ask/multimodal`, `/ask/decisions`, `/transcribe`, `/proposals/draft`, `/proposals/critique`, `/proposals/rationale`, `/users`, `/chats`, `GET|POST|DELETE /embeddings`) |
+| `assistant/` | Spring Boot assistant service (`proposal-assistant-service`) with chat, draft/critique/rationale, multimodal, memory, observability, and embedding APIs (`/ask`, `/ask/stream`, `/ask/multimodal`, `/ask/decisions`, `/transcribe`, `/proposals/draft`, `/proposals/critique`, `/proposals/rationale`, `/users`, `/chats`, `/chats/{chatId}/trace`, `GET|POST|DELETE /embeddings`) |
 | `mcp-server/` | Spring Boot MCP server (`proposal-mcp-service`) hosting proposal tools, prompts, and `/api/*` endpoints |
 | `ui/` | TypeScript web interface (`finance-proposal-ui`) with Vitest coverage gates |
 | `http/` | HTTP request samples (`ask.http`) for manual testing |
@@ -69,6 +69,7 @@ open http://localhost:3000
 - Swagger UI (MCP Server REST API): http://localhost:8082/swagger-ui.html
 - PostgreSQL: localhost:5432
 - Ollama: http://localhost:11434
+- Zipkin (optional): http://localhost:9411 — start with `docker compose --profile observability up zipkin -d`, then run the assistant with Spring profile `observability` (for example `ollama,observability`)
 
 ### Local Development
 
@@ -102,6 +103,7 @@ cd ui; npm ci; npm start
 | `GET /users` | List demo financial advisors |
 | `GET /chats` | List chats for current user |
 | `GET /chats/{chatId}` | Get chat message history |
+| `GET /chats/{chatId}/trace` | Dump `ai_session_event` turns/tool calls as JSON |
 | `GET /ask?question=...&chatId=...&ragFilter=...` | Send question to assistant; optional Modular RAG metadata filter; may return `pendingToolCalls`, `suggestions`, or `citations` |
 | `GET /ask/stream?question=...&chatId=...&ragFilter=...` | Stream assistant response as NDJSON; may emit `toolEvent` progress; final event may include `pendingToolCalls`, `suggestions`, or `citations` |
 | `POST /ask/multimodal` | Multipart NDJSON stream with optional image/PDF files (images as Spring AI `Media`; PDFs via Tika `<data>` text) |
@@ -130,6 +132,8 @@ cd ui; npm ci; npm start
 ```powershell
 cd mcp-server; mvn clean test
 cd assistant; mvn clean test
+# Optional live Evaluator scenarios (Ollama or OPENROUTER_API_KEY):
+# cd assistant; mvn test -Pevals
 cd ui; npm run type-check; npm run build:all; npm run test:ci
 ```
 

@@ -80,6 +80,7 @@ services:
       - OPENROUTER_SITE_URL=${OPENROUTER_SITE_URL:-http://localhost:3000}
       - OPENROUTER_APP_TITLE=${OPENROUTER_APP_TITLE:-Finance Proposal Assistant}
       - OLLAMA_BASE_URL=http://ollama:11434
+      - ZIPKIN_ENDPOINT=${ZIPKIN_ENDPOINT:-http://zipkin:9411/api/v2/spans}
     depends_on:
       - postgres
       - ollama
@@ -101,3 +102,11 @@ services:
     depends_on:
       - assistant
       - mcp-server
+
+  zipkin:
+    profiles: ["observability"]
+    image: openzipkin/zipkin:3.5.1
+    container_name: finance-proposal-zipkin
+    restart: unless-stopped
+    ports:
+      - "9411:9411"

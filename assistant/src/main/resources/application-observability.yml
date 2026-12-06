@@ -1,0 +1,26 @@
+# Dev-only GenAI observation content logging + full Zipkin sampling.
+# Activate with Spring profile `observability` (for example SPRING_PROFILES_ACTIVE=ollama,observability).
+
+spring:
+  ai:
+    chat:
+      observations:
+        log-prompt: true
+        log-completion: true
+        include-error-logging: true
+      client:
+        observations:
+          log-prompt: true
+          log-completion: true
+    tools:
+      observations:
+        include-content: true
+
+management:
+  tracing:
+    sampling:
+      probability: 1.0
+    export:
+      zipkin:
+        enabled: true
+        endpoint: ${ZIPKIN_ENDPOINT:http://localhost:9411/api/v2/spans}

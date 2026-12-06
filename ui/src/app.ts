@@ -6,7 +6,7 @@ import { stateManager } from './state.js';
 import { themeManager } from './theme.js';
 import { ProposalBuilder } from './proposal-builder.js';
 import { DRAFT_CHAT_KEY, MAX_CHAT_ATTACHMENTS } from './constants.js';
-import { fetchMcpPrompts, renderMcpPrompt } from './api.js';
+import { ApiError, fetchChatTrace, fetchMcpPrompts, renderMcpPrompt } from './api.js';
 import {
   filterAcceptedAttachments,
   renderAttachmentChips,
@@ -16,6 +16,7 @@ import {
   applyMicAvailability,
   VoiceInputController,
 } from './voice-input.js';
+import { canDownloadChatTrace, downloadChatTrace } from './chat-trace.js';
 
 class App {
   private elements!: DOMElements;
@@ -95,6 +96,10 @@ class App {
         this.resetChatPanel();
         this.clearMcpPromptChips();
       }
+    });
+
+    this.elements.chatTraceButton?.addEventListener('click', () => {
+      void this.handleChatTraceDownload();
     });
 
     this.elements.newChatButton.addEventListener('click', () => {
@@ -547,7 +552,44 @@ class App {
       this.elements.micButton.disabled = !controlsEnabled;
     }
 
+    this.updateTraceButtonState();
     this.renderMcpPromptChips();
+  }
+
+  private updateTraceButtonState(): void {
+    const button = this.elements.chatTraceButton;
+    if (!button) {
+      return;
+    }
+    button.disabled = !canDownloadChatTrace(stateManager.getState());
+  }
+
+  private async handleChatTraceDownload(): Promise<void> {
+    const state = stateManager.getState();
+    if (!canDownloadChatTrace(state)) {
+      return;
+    }
+    const userId = state.selectedUserId;
+    const chatId = state.selectedChatId;
+    if (!userId || !chatId) {
+      return;
+    }
+
+    const button = this.elements.chatTraceButton;
+    if (button) {
+      button.disabled = true;
+    }
+
+    try {
+      const trace = await fetchChatTrace(chatId, userId);
+      downloadChatTrace(chatId, trace);
+    } catch (error) {
+      const message = error instanceof ApiError ? error.message : 'Failed to load chat trace';
+      console.error('Failed to download chat trace:', message, error);
+      window.alert(`Failed to download chat trace: ${message}`);
+    } finally {
+      this.updateTraceButtonState();
+    }
   }
 }
 

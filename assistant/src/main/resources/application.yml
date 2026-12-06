@@ -67,6 +67,12 @@ management:
   endpoint:
     health:
       show-details: always
+  tracing:
+    export:
+      zipkin:
+        # Off by default; enable with the observability profile (Zipkin must be running).
+        enabled: false
+
 
 server:
   port: ${SERVER_PORT:8081}
