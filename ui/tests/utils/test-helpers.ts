@@ -310,6 +310,7 @@ export const dataUtils = {
       pendingAssistantIntervals: {},
       pendingToolCallsByChatId: {},
       suggestionsByChatId: {},
+      citationsByChatId: {},
       ...overrides
     };
   },
@@ -475,7 +476,8 @@ export const stateUtils = {
       pendingAssistantByChatId: {},
       pendingAssistantIntervals: {},
       pendingToolCallsByChatId: {},
-      suggestionsByChatId: {}
+      suggestionsByChatId: {},
+      citationsByChatId: {}
     };
   },
 
@@ -501,7 +503,8 @@ export const stateUtils = {
       pendingAssistantByChatId: {},
       pendingAssistantIntervals: {},
       pendingToolCallsByChatId: {},
-      suggestionsByChatId: {}
+      suggestionsByChatId: {},
+      citationsByChatId: {}
     };
   },
 

@@ -11,7 +11,7 @@ This file holds all plans for the assistant:
 
 ## Part 1. Spring AI and MCP feature backlog
 
-**Status:** P00–P03 are `DONE`. P04–P09 are an idea backlog.  
+**Status:** P00–P04 are `DONE`. P05–P09 are an idea backlog.  
 **Scope:** Pet project to explore **Spring Boot 4.2**, **Spring AI 2.1**, and **MCP (Streamable HTTP)**.
 
 ### Pet-project principles (no overengineering)
@@ -45,7 +45,7 @@ This file holds all plans for the assistant:
 | 1 | P01 | Structured output and AI auto-drafting | `ChatClient.entity()`, `BeanOutputConverter`, JSON Schema | DONE | S |
 | 1 | P02 | Agent transparency and stream UX | Custom `StreamAdvisor`, NDJSON tool events, stream cancel | DONE | S |
 | 2 | P03 | PostgreSQL persistence, validation, Text-to-SQL, and guardrails | `mcp-server` JDBC + `@McpTool` rules + `queryData` + `SafeGuardAdvisor` | DONE | M |
-| 2 | P04 | Modular RAG and inline citations | `RetrievalAugmentationAdvisor`, `RewriteQueryTransformer`, `Filter.Expression` | IDEA | M |
+| 2 | P04 | Modular RAG and inline citations | `RetrievalAugmentationAdvisor`, `RewriteQueryTransformer`, `Filter.Expression` | DONE | M |
 | 3 | P05 | Full MCP protocol showcase | `@McpResource`, `@McpPrompt` UI, `@McpComplete`, `@McpSampling`, `@McpElicitation` | IDEA | M |
 | 3 | P06 | Multimodal input and voice | `UserMessage` `Media`, Tika PDF reader, `TranscriptionModel` / Web Speech | IDEA | M |
 | 4 | P07 | Agentic workflows and client memory | Evaluator-Optimizer loop, model routing, custom memory `Advisor` | IDEA | M |
@@ -700,3 +700,94 @@ Advisors cannot see which MCP tools the agent calls during `/ask/stream`, and th
 ###### Task 5: Docs
 
 **Files:** `AGENTS.md`, `README.md`, `docs/roadmap.md` (status `DONE` after review LGTM).
+
+---
+
+### P04. Modular RAG and inline citations
+
+#### P04 spec
+
+**Date:** 2026-12-05  
+**Status:** DONE
+
+##### Intent
+
+The assistant still uses starter `QuestionAnswerAdvisor`. Practice Spring AI 2.1 Modular RAG (`spring-ai-rag`): query rewrite, metadata filters, embedding inspect/reset, and inline source citations in chat.
+
+##### Goals
+
+- Replace `QuestionAnswerAdvisor` with `RetrievalAugmentationAdvisor` plus `RewriteQueryTransformer` and `VectorStoreDocumentRetriever`.
+- Keep RAG context inside `<data>` tags via a custom `ContextualQueryAugmenter` prompt; allow empty context so tool-first questions still work.
+- Tag ingested documents with `category` / `riskLevel` (and `title`); support optional `ragFilter` on `/ask` and `/ask/stream`.
+- Add `GET /embeddings` and `DELETE /embeddings/{id}` next to `POST /embeddings`.
+- Return `{ id, title, snippet }` citations on completed `AnswerResponse` / `AnswerStreamEvent` and render compact source chips in the UI.
+
+##### Non-goals
+
+- Full RAG admin UI or bulk re-index jobs.
+- Compression query transformer (use rewrite only).
+- Citations on pending confirmation responses.
+- Changing MCP tools or confirmation policy.
+
+##### Constraints
+
+- Add `spring-ai-rag` dependency; keep Boot 4.2 / Spring AI 2.1.
+- Rewrite `ChatClient` must not inherit the Modular RAG advisor (no recursive retrieval).
+- Keep `/ask`, `/ask/stream`, `/ask/decisions`, `/api/*`, `mvn clean test`, and UI Vitest gates green.
+- Follow ASD-STE100 / УТР in docs; do not add `Co-authored-by` trailers.
+
+##### Design
+
+1. **AI-0401** – `RetrievalAugmentationAdvisor` with `RewriteQueryTransformer` (`ChatClient.builder(chatModel)`), `VectorStoreDocumentRetriever` (topK/threshold), `ContextualQueryAugmenter` (`allowEmptyContext(true)`, `{query}`/`{context}` prompt with `<data>`).
+2. **AI-0402** – Promote `category`/`riskLevel`/`title` into document metadata on ingest; optional `ragFilter` → `VectorStoreDocumentRetriever.FILTER_EXPRESSION`; JDBC list + VectorStore delete for embeddings.
+3. **AI-0403** – Read `RetrievalAugmentationAdvisor.DOCUMENT_CONTEXT` from `ChatResponse` metadata; map to `RagCitationResponse`; UI chips under the assistant message (with suggestions).
+
+---
+
+#### P04 implementation plan
+
+> **Workspace skills:** `.agents/skills/ui-test-suite/SKILL.md` for UI tests; keep assistant tests under `assistant/src/test`.
+
+**Architecture:** Swap RAG advisor in `AssistantConfiguration`. Extend `EmbeddingService` / `EmbeddingController`. Extend answer DTOs + `ChatAssistantService`. Mirror suggestion-chip pattern for citations in `ui/`.
+
+##### Global Constraints
+
+- `allowEmptyContext(true)` so empty vector hits do not replace tool-capable user queries.
+- Citations only on completed answers (not while `pendingToolCalls` is set).
+- Keep `cd assistant; mvn clean test` and `cd ui; npm run type-check; npm run build:all; npm run test:ci` green.
+
+##### Review Focus
+
+- Rewrite client has no RAG advisor.
+- `<data>` delimiters remain around retrieved context.
+- `ragFilter` reaches the document retriever; list/delete embeddings work against the active pgvector table.
+- Stream and sync paths both surface citations when documents were retrieved.
+
+###### Task 1: Modular RAG advisor wiring
+
+**Files:**
+- Modify: `assistant/pom.xml` (add `spring-ai-rag`)
+- Modify: `AssistantConfiguration.java` (replace `QuestionAnswerAdvisor`)
+- Modify: `AssistantConfigurationTest.java`
+
+###### Task 2: Embedding metadata, list/delete, optional filter
+
+**Files:**
+- Modify: `EmbeddingService.java`, `EmbeddingController.java`, `EmbeddingDocumentRequest.java` (if needed)
+- Create: `EmbeddingDocumentResponse.java`
+- Modify: `AssistantController.java`, `ChatAssistantService.java` (`ragFilter` param)
+- Modify: `http/ask.http`
+- Create tests: `EmbeddingServiceTest.java` (unit)
+
+###### Task 3: Citations on answers + UI chips
+
+**Files:**
+- Create: `RagCitationResponse.java`
+- Modify: `AnswerResponse.java`, `AnswerStreamEvent.java`, `ChatAssistantService.java`, tests
+- Modify: `ui/src/types.ts`, `api.ts`, `state.ts`, `chat-service.ts`, `ui-components.ts`, `app.ts`, `constants.ts`, `styles.css`
+- Modify/create UI unit tests
+
+###### Task 4: Docs
+
+**Files:**
+- Modify: `AGENTS.md`, `README.md`, `docs/roadmap.md` (status `DONE` after review LGTM)

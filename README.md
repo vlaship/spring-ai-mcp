@@ -17,7 +17,7 @@ Demo workspace showcasing AI-assisted workflows for **Finance Proposal Assistant
 
 | Folder | Description |
 | --- | --- |
-| `assistant/` | Spring Boot assistant service (`proposal-assistant-service`) with chat, draft/critique, and embedding APIs (`/ask`, `/ask/stream`, `/ask/decisions`, `/proposals/draft`, `/proposals/critique`, `/users`, `/chats`, `/embeddings`) |
+| `assistant/` | Spring Boot assistant service (`proposal-assistant-service`) with chat, draft/critique, and embedding APIs (`/ask`, `/ask/stream`, `/ask/decisions`, `/proposals/draft`, `/proposals/critique`, `/users`, `/chats`, `GET|POST|DELETE /embeddings`) |
 | `mcp-server/` | Spring Boot MCP server (`proposal-mcp-service`) hosting proposal tools, prompts, and `/api/*` endpoints |
 | `ui/` | TypeScript web interface (`finance-proposal-ui`) with Vitest coverage gates |
 | `http/` | HTTP request samples (`ask.http`) for manual testing |
@@ -29,7 +29,7 @@ Demo workspace showcasing AI-assisted workflows for **Finance Proposal Assistant
 ## Key Features
 
 * **Financial Proposal Workflow** - Retrieve clients by 4-character FA ID, inspect accounts, evaluate risk profiles, browse investment models, and create proposals
-* **RAG Integration** - pgvector-backed retrieval (`vector_store_small` / `vector_store_large`) for financial guidelines and strategy documents
+* **Modular RAG** - `RetrievalAugmentationAdvisor` with query rewrite, optional metadata `ragFilter`, pgvector tables (`vector_store_small` / `vector_store_large`), embedding list/delete, and inline source citations
 * **Chat Memory** - JDBC-persisted conversation history (`MessageChatMemoryAdvisor`) with automatic title generation
 * **MCP Tools & Prompts** - Spring AI 2.1 `@McpTool` and `@McpPrompt` over Streamable HTTP (`/mcp`) with structured `McpToolResult`/`McpToolError` responses, PostgreSQL-backed domain data (`MCP_DB_SCHEMA`), validation/metrics/`queryData` tools, virtual threads, and configurable `MCP_CLIENT_REQUEST_TIMEOUT` (default `30s`)
 * **Guardrails** - `SafeGuardAdvisor` plus `<data>` delimiters around RAG context on the assistant chat client
@@ -102,12 +102,14 @@ cd ui; npm ci; npm start
 | `GET /users` | List demo financial advisors |
 | `GET /chats` | List chats for current user |
 | `GET /chats/{chatId}` | Get chat message history |
-| `GET /ask?question=...&chatId=...` | Send question to assistant; may return `pendingToolCalls` for `createProposal`, or `suggestions` on completed answers |
-| `GET /ask/stream?question=...&chatId=...` | Stream assistant response as NDJSON; may emit `toolEvent` progress; final event may include `pendingToolCalls` or `suggestions` |
+| `GET /ask?question=...&chatId=...&ragFilter=...` | Send question to assistant; optional Modular RAG metadata filter; may return `pendingToolCalls`, `suggestions`, or `citations` |
+| `GET /ask/stream?question=...&chatId=...&ragFilter=...` | Stream assistant response as NDJSON; may emit `toolEvent` progress; final event may include `pendingToolCalls`, `suggestions`, or `citations` |
 | `POST /ask/decisions` | Allow or deny paused tool calls (`ToolCallDecisionsRequest`) |
 | `POST /proposals/draft` | Structured builder draft from a free-text note (`ProposalDraftResponse`) |
 | `POST /proposals/critique` | Structured devil's-advocate critique (`ProposalCritiqueResponse`) |
-| `POST /embeddings` | Asynchronously ingest documents into `VectorStore` |
+| `POST /embeddings` | Asynchronously ingest documents into `VectorStore` (promotes `category` / `riskLevel` / `title`) |
+| `GET /embeddings` | List ingested document titles and metadata |
+| `DELETE /embeddings/{id}` | Delete one embedding document |
 
 ### MCP Server (`http://localhost:8082`)
 

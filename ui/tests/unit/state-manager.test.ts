@@ -224,6 +224,7 @@ describe('StateManager Unit Tests', () => {
       expect(state.pendingAssistantIntervals).toEqual({});
       expect(state.pendingToolCallsByChatId).toEqual({});
       expect(state.suggestionsByChatId).toEqual({});
+      expect(state.citationsByChatId).toEqual({});
     });
 
     it('should initialize draft history', () => {
@@ -252,6 +253,32 @@ describe('StateManager Unit Tests', () => {
       stateManager.ensureChatSelection('chat-real', DRAFT_CHAT_KEY);
       expect(stateManager.getSuggestions('chat-real')).toEqual(['Explain for client']);
       expect(stateManager.getSuggestions(DRAFT_CHAT_KEY)).toEqual([]);
+    });
+  });
+
+  describe('citations', () => {
+    it('sets, reads, and clears citations per chat', () => {
+      stateManager.setCitations('chat123', [
+        { id: 'doc-1', title: 'Conservative Guide', snippet: 'Preserve capital.' }
+      ]);
+      expect(stateManager.getCitations('chat123')).toEqual([
+        { id: 'doc-1', title: 'Conservative Guide', snippet: 'Preserve capital.' }
+      ]);
+
+      stateManager.setCitations('chat123', []);
+      expect(stateManager.getCitations('chat123')).toEqual([]);
+      expect(stateManager.getState().citationsByChatId).toEqual({});
+    });
+
+    it('moves citations when a draft chat becomes a real chat', () => {
+      stateManager.setCitations(DRAFT_CHAT_KEY, [
+        { id: 'doc-2', title: 'Moderate Guide', snippet: null }
+      ]);
+      stateManager.ensureChatSelection('chat-real', DRAFT_CHAT_KEY);
+      expect(stateManager.getCitations('chat-real')).toEqual([
+        { id: 'doc-2', title: 'Moderate Guide', snippet: null }
+      ]);
+      expect(stateManager.getCitations(DRAFT_CHAT_KEY)).toEqual([]);
     });
   });
 

@@ -35,9 +35,10 @@ public class AssistantController {
     ResponseEntity<AnswerResponse> ask(
             @RequestHeader(USER_HEADER) @NotNull UUID userId,
             @RequestParam("question") @NotBlank String question,
-            @RequestParam(value = "chatId", required = false) UUID chatId
+            @RequestParam(value = "chatId", required = false) UUID chatId,
+            @RequestParam(value = "ragFilter", required = false) String ragFilter
     ) {
-        return ResponseEntity.ok(chatAssistantService.ask(userId, question, chatId));
+        return ResponseEntity.ok(chatAssistantService.ask(userId, question, chatId, ragFilter));
     }
 
     @PostMapping("/ask/decisions")
@@ -52,8 +53,9 @@ public class AssistantController {
     Flux<AnswerStreamEvent> askStream(
             @RequestHeader(USER_HEADER) @NotNull UUID userId,
             @RequestParam("question") @NotBlank String question,
-            @RequestParam(value = "chatId", required = false) UUID chatId
+            @RequestParam(value = "chatId", required = false) UUID chatId,
+            @RequestParam(value = "ragFilter", required = false) String ragFilter
     ) {
-        return chatAssistantService.askStream(userId, question, chatId);
+        return chatAssistantService.askStream(userId, question, chatId, ragFilter);
     }
 }

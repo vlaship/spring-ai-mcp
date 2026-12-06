@@ -18,6 +18,7 @@ import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.document.Document;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
@@ -26,6 +27,9 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.mcp.SyncMcpToolCallbackProvider;
+import org.springframework.ai.rag.advisor.RetrievalAugmentationAdvisor;
+import org.springframework.ai.rag.retrieval.search.VectorStoreDocumentRetriever;
+import org.springframework.ai.vectorstore.filter.Filter;
 import org.springframework.ai.model.tool.ToolCallDecision;
 import org.springframework.ai.model.tool.ToolCallDecisions;
 import org.springframework.ai.model.tool.ToolCallingManager;
@@ -395,6 +399,155 @@ class ChatAssistantServiceTest {
         var disposable = service.askStream(userId, "Hello", chatId).subscribe();
         disposable.dispose();
 
+        verify(suggestClient, never()).prompt();
+    }
+
+    @Test
+    void askReturnsCitationsFromDocumentContext() {
+        var userId = UUID.randomUUID();
+        var chatId = UUID.randomUUID();
+        var savedChat = new Chat(chatId, userId, "Existing", Instant.now());
+        var document = new Document(
+                "doc-1",
+                "Prioritize capital preservation with investment-grade fixed income.",
+                Map.of("title", "Conservative Portfolio Guidelines", "category", "Risk Policy")
+        );
+        var chatResponse = ChatResponse.builder()
+                .generations(List.of(new Generation(new AssistantMessage("Use conservative guidelines."))))
+                .metadata(RetrievalAugmentationAdvisor.DOCUMENT_CONTEXT, List.of(document))
+                .build();
+
+        when(chatDirectoryService.findChat(userId, chatId)).thenReturn(savedChat);
+        when(proposalAssistantChatClient.prompt().user(anyString())
+                .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any()).call().chatResponse())
+                .thenReturn(chatResponse);
+        when(suggestClient.prompt().user(anyString()).call().entity(FollowUpSuggestions.class))
+                .thenReturn(new FollowUpSuggestions(List.of()));
+
+        var response = service.ask(userId, "What is conservative guidance?", chatId, "category == 'Risk Policy'");
+
+        assertThat(response.citations()).hasSize(1);
+        assertThat(response.citations().getFirst().id()).isEqualTo("doc-1");
+        assertThat(response.citations().getFirst().title()).isEqualTo("Conservative Portfolio Guidelines");
+        assertThat(response.citations().getFirst().snippet()).contains("capital preservation");
+    }
+
+    @Test
+    void extractCitationsIgnoresMissingDocumentContext() {
+        assertThat(ChatAssistantService.extractCitations(textResponse("ok"))).isEmpty();
+        assertThat(ChatAssistantService.extractCitations(null)).isEmpty();
+    }
+
+    @Test
+    void askRejectsInvalidRagFilterBeforeCallingModel() {
+        var userId = UUID.randomUUID();
+
+        assertThatThrownBy(() -> service.ask(userId, "Hello", null, "category ==="))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(ex -> assertThat(((ResponseStatusException) ex).getStatusCode().value()).isEqualTo(400));
+
+        verify(proposalAssistantChatClient, never()).prompt();
+        verify(chatRepository, never()).save(any(Chat.class));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void askPassesParsedRagFilterToAdvisorSpec() {
+        var userId = UUID.randomUUID();
+        var chatId = UUID.randomUUID();
+        var savedChat = new Chat(chatId, userId, "Existing", Instant.now());
+        var chatResponse = textResponse("Filtered answer");
+        ArgumentCaptor<Consumer<ChatClient.AdvisorSpec>> captor = ArgumentCaptor.forClass(Consumer.class);
+
+        when(chatDirectoryService.findChat(userId, chatId)).thenReturn(savedChat);
+        when(proposalAssistantChatClient.prompt().user(anyString())
+                .advisors(captor.capture()).call().chatResponse())
+                .thenReturn(chatResponse);
+        when(suggestClient.prompt().user(anyString()).call().entity(FollowUpSuggestions.class))
+                .thenReturn(new FollowUpSuggestions(List.of()));
+
+        service.ask(userId, "What is conservative guidance?", chatId, "category == 'Risk Policy'");
+
+        var spec = mock(ChatClient.AdvisorSpec.class);
+        when(spec.param(anyString(), any())).thenReturn(spec);
+        captor.getValue().accept(spec);
+
+        var filterCaptor = ArgumentCaptor.forClass(Object.class);
+        verify(spec).param(eq(VectorStoreDocumentRetriever.FILTER_EXPRESSION), filterCaptor.capture());
+        assertThat(filterCaptor.getValue()).isInstanceOf(Filter.Expression.class);
+    }
+
+    @Test
+    void parseRagFilterAcceptsValidExpression() {
+        var expression = service.parseRagFilter("category == 'Risk Policy'");
+        assertThat(expression).isInstanceOf(Filter.Expression.class);
+        assertThat(service.parseRagFilter("   ")).isNull();
+        assertThat(service.parseRagFilter(null)).isNull();
+    }
+
+    @Test
+    void askStreamEmitsCitationsOnCompletedEvent() {
+        var userId = UUID.randomUUID();
+        var chatId = UUID.randomUUID();
+        var existingChat = new Chat(chatId, userId, "Existing", Instant.now());
+        var document = new Document(
+                "doc-1",
+                "Prioritize capital preservation.",
+                Map.of("title", "Conservative Portfolio Guidelines")
+        );
+        var withDocs = ChatResponse.builder()
+                .generations(List.of(new Generation(new AssistantMessage("Use conservative guidelines."))))
+                .metadata(RetrievalAugmentationAdvisor.DOCUMENT_CONTEXT, List.of(document))
+                .build();
+
+        when(chatDirectoryService.findChat(userId, chatId)).thenReturn(existingChat);
+        when(proposalAssistantChatClient.prompt().user(anyString())
+                .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any()).stream().chatResponse())
+                .thenReturn(Flux.just(withDocs));
+        when(suggestClient.prompt().user(anyString()).call().entity(FollowUpSuggestions.class))
+                .thenReturn(new FollowUpSuggestions(List.of()));
+
+        var events = service.askStream(userId, "Conservative?", chatId).collectList().block();
+
+        assertThat(events).isNotNull();
+        assertThat(events.getLast().done()).isTrue();
+        assertThat(events.getLast().pendingToolCalls()).isNull();
+        assertThat(events.getLast().citations()).hasSize(1);
+        assertThat(events.getLast().citations().getFirst().id()).isEqualTo("doc-1");
+    }
+
+    @Test
+    void askStreamOmitsCitationsWhenPendingToolCallsExist() {
+        var userId = UUID.randomUUID();
+        var chatId = UUID.randomUUID();
+        var existingChat = new Chat(chatId, userId, "Existing", Instant.now());
+        var toolCall = new AssistantMessage.ToolCall("call_1", "function", "createProposal", "{\"amount\":50000}");
+        var assistant = AssistantMessage.builder()
+                .content("")
+                .toolCalls(List.of(toolCall))
+                .build();
+        var document = new Document("doc-1", "Should not surface", Map.of("title", "Hidden"));
+        var pending = ChatResponse.builder()
+                .generations(List.of(new Generation(assistant)))
+                .metadata(ChatResponseMetadata.builder()
+                        .metadata(Map.of(
+                                ToolCallDecisions.AWAITING_DECISION_METADATA_KEY, List.of("call_1"),
+                                RetrievalAugmentationAdvisor.DOCUMENT_CONTEXT, List.of(document)
+                        ))
+                        .build())
+                .build();
+
+        when(chatDirectoryService.findChat(userId, chatId)).thenReturn(existingChat);
+        when(proposalAssistantChatClient.prompt().user(anyString())
+                .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any()).stream().chatResponse())
+                .thenReturn(Flux.just(pending));
+
+        var events = service.askStream(userId, "Create proposal", chatId).collectList().block();
+
+        assertThat(events).isNotNull();
+        assertThat(events.getLast().done()).isTrue();
+        assertThat(events.getLast().pendingToolCalls()).isNotEmpty();
+        assertThat(events.getLast().citations()).isNull();
         verify(suggestClient, never()).prompt();
     }
 
