@@ -1,4 +1,4 @@
-import type { AppState, Message, MessageOverrides, MessageRole, PendingToolCall, RagCitation, User, Chat } from './types.js';
+import type { AppState, ChartBlock, Message, MessageOverrides, MessageRole, PendingToolCall, RagCitation, User, Chat } from './types.js';
 import { DRAFT_CHAT_KEY } from './constants.js';
 import { generateMessageId } from './utils.js';
 
@@ -15,7 +15,8 @@ class StateManager {
     pendingAssistantIntervals: {},
     pendingToolCallsByChatId: {},
     suggestionsByChatId: {},
-    citationsByChatId: {}
+    citationsByChatId: {},
+    chartsByChatId: {}
   };
 
   getState(): Readonly<AppState> {
@@ -115,7 +116,8 @@ class StateManager {
       pendingAssistantIntervals: {},
       pendingToolCallsByChatId: {},
       suggestionsByChatId: {},
-      citationsByChatId: {}
+      citationsByChatId: {},
+      chartsByChatId: {}
     };
     this.clearAllPendingAnimations();
     this.initializeDraftHistory();
@@ -233,6 +235,39 @@ class StateManager {
     const citationsByChatId = { ...this.state.citationsByChatId };
     delete citationsByChatId[chatId];
     this.state = { ...this.state, citationsByChatId };
+  }
+
+  getCharts(chatKey: string = this.getActiveHistoryKey()): readonly ChartBlock[] {
+    return this.state.chartsByChatId[chatKey] ?? [];
+  }
+
+  setCharts(chatId: string, charts: readonly ChartBlock[] | null): void {
+    if (charts !== null && !Array.isArray(charts)) {
+      throw new Error('Invalid state update: charts must be an array or null');
+    }
+
+    if (!charts || charts.length === 0) {
+      this.clearCharts(chatId);
+      return;
+    }
+
+    this.state = {
+      ...this.state,
+      chartsByChatId: {
+        ...this.state.chartsByChatId,
+        [chatId]: charts
+      }
+    };
+  }
+
+  clearCharts(chatId: string): void {
+    if (!Object.prototype.hasOwnProperty.call(this.state.chartsByChatId, chatId)) {
+      return;
+    }
+
+    const chartsByChatId = { ...this.state.chartsByChatId };
+    delete chartsByChatId[chatId];
+    this.state = { ...this.state, chartsByChatId };
   }
 
   addMessageToHistory(
@@ -368,6 +403,12 @@ class StateManager {
       if (citations) {
         this.state.citationsByChatId[chatId] = citations;
         delete this.state.citationsByChatId[previousHistoryKey];
+      }
+
+      const charts = this.state.chartsByChatId[previousHistoryKey];
+      if (charts) {
+        this.state.chartsByChatId[chatId] = charts;
+        delete this.state.chartsByChatId[previousHistoryKey];
       }
     }
 

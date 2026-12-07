@@ -4,9 +4,12 @@ import dev.vlaship.ai.proposal.assistant.AssistantConstants;
 import dev.vlaship.ai.proposal.assistant.model.AdvisorMemory;
 import dev.vlaship.ai.proposal.assistant.model.Chat;
 import dev.vlaship.ai.proposal.assistant.service.AdvisorMemoryService;
+import dev.vlaship.ai.proposal.assistant.tools.ChartTools;
+import dev.vlaship.ai.proposal.assistant.tools.ExternalMarketTools;
 import com.fasterxml.uuid.Generators;
 import com.fasterxml.uuid.NoArgGenerator;
 
+import org.springframework.ai.chat.client.AdvisorParams;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.SafeGuardAdvisor;
 import org.springframework.ai.chat.client.advisor.ToolCallingAdvisor;
@@ -15,6 +18,7 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.prompt.PromptTemplate;
 import org.springframework.ai.mcp.SyncMcpToolCallbackProvider;
 import org.springframework.ai.model.tool.ToolCallConfirmationPolicy;
+import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.rag.advisor.RetrievalAugmentationAdvisor;
 import org.springframework.ai.rag.generation.augmentation.ContextualQueryAugmenter;
 import org.springframework.ai.rag.preretrieval.query.transformation.RewriteQueryTransformer;
@@ -24,7 +28,10 @@ import org.springframework.ai.session.SessionService;
 import org.springframework.ai.session.advisor.SessionAdvisors;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
+import org.springframework.ai.tool.method.MethodToolCallbackProvider;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.annotation.Bean;
@@ -56,6 +63,7 @@ public class AssistantConfiguration {
     @Bean("proposalAssistantChatClient")
     ChatClient proposalAssistantChatClient(
             SyncMcpToolCallbackProvider syncMcpToolCallbackProvider,
+            @Qualifier("localAssistantTools") ToolCallbackProvider localAssistantTools,
             RetrievalAugmentationAdvisor retrievalAugmentationAdvisor,
             SafeGuardAdvisor safeGuardAdvisor,
             ClientMemoryAdvisor clientMemoryAdvisor,
@@ -79,7 +87,25 @@ public class AssistantConfiguration {
         return builder
                 .defaultSystem(AssistantConstants.ASSISTANT_SYSTEM_PROMPT)
                 .defaultAdvisors(advisors)
-                .defaultTools(syncMcpToolCallbackProvider)
+                .defaultTools(syncMcpToolCallbackProvider, localAssistantTools)
+                .build();
+    }
+
+    /**
+     * Local {@code @Tool} beans (charts + optional external search) for the main assistant client.
+     */
+    @Bean("localAssistantTools")
+    ToolCallbackProvider localAssistantTools(
+            ChartTools chartTools,
+            ObjectProvider<ExternalMarketTools.WebSearchTools> webSearchTools,
+            ObjectProvider<ExternalMarketTools.MarketSnapshotTools> marketSnapshotTools
+    ) {
+        var toolObjects = new ArrayList<Object>();
+        toolObjects.add(chartTools);
+        webSearchTools.ifAvailable(toolObjects::add);
+        marketSnapshotTools.ifAvailable(toolObjects::add);
+        return MethodToolCallbackProvider.builder()
+                .toolObjects(toolObjects.toArray())
                 .build();
     }
 
@@ -123,11 +149,16 @@ public class AssistantConfiguration {
     @Bean("proposalDraftChatClient")
     ChatClient proposalDraftChatClient(
             SyncMcpToolCallbackProvider syncMcpToolCallbackProvider,
+            ToolCallingManager toolCallingManager,
             Environment environment,
             ChatClient.Builder builder
     ) {
+        // Explicit ToolCallingAdvisor replaces ToolSearch auto-registration (no chat session id).
         return builder
                 .defaultSystem(AssistantConstants.DRAFT_SYSTEM_PROMPT)
+                .defaultAdvisors(ToolCallingAdvisor.builder()
+                        .toolCallingManager(toolCallingManager)
+                        .build())
                 .defaultTools(readOnlyToolCallbackProvider(
                         syncMcpToolCallbackProvider, bindConfirmationTools(environment)))
                 .build();
@@ -135,23 +166,17 @@ public class AssistantConfiguration {
 
     @Bean("proposalCritiqueChatClient")
     ChatClient proposalCritiqueChatClient(ChatClient.Builder builder) {
-        return builder
-                .defaultSystem(AssistantConstants.CRITIQUE_SYSTEM_PROMPT)
-                .build();
+        return noToolSearchChatClient(builder, AssistantConstants.CRITIQUE_SYSTEM_PROMPT);
     }
 
     @Bean("rationaleWriterChatClient")
     ChatClient rationaleWriterChatClient(ChatClient.Builder builder) {
-        return builder
-                .defaultSystem(AssistantConstants.RATIONALE_WRITER_SYSTEM_PROMPT)
-                .build();
+        return noToolSearchChatClient(builder, AssistantConstants.RATIONALE_WRITER_SYSTEM_PROMPT);
     }
 
     @Bean("rationaleCriticChatClient")
     ChatClient rationaleCriticChatClient(ChatClient.Builder builder) {
-        return builder
-                .defaultSystem(AssistantConstants.RATIONALE_CRITIC_SYSTEM_PROMPT)
-                .build();
+        return noToolSearchChatClient(builder, AssistantConstants.RATIONALE_CRITIC_SYSTEM_PROMPT);
     }
 
     @Bean("suggestClient")
@@ -221,12 +246,25 @@ public class AssistantConfiguration {
     }
 
     static ChatClient utilityChatClient(ChatClient.Builder builder, Environment environment, String systemPrompt) {
-        var configured = builder.defaultSystem(systemPrompt);
+        var configured = noToolSearchBuilder(builder, systemPrompt);
         var options = UtilityChatOptionsFactory.create(environment);
         if (options != null) {
             configured.defaultOptions(options);
         }
         return configured.build();
+    }
+
+    static ChatClient noToolSearchChatClient(ChatClient.Builder builder, String systemPrompt) {
+        return noToolSearchBuilder(builder, systemPrompt).build();
+    }
+
+    /**
+     * Disable ToolSearch auto-registration for clients that never pass a session id.
+     */
+    static ChatClient.Builder noToolSearchBuilder(ChatClient.Builder builder, String systemPrompt) {
+        return builder
+                .defaultSystem(systemPrompt)
+                .defaultAdvisors(AdvisorParams.toolCallingAdvisorAutoRegister(false));
     }
 
     /**

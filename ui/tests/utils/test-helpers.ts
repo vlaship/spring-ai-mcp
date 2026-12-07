@@ -319,6 +319,7 @@ export const dataUtils = {
       pendingToolCallsByChatId: {},
       suggestionsByChatId: {},
       citationsByChatId: {},
+      chartsByChatId: {},
       ...overrides
     };
   },
@@ -485,7 +486,8 @@ export const stateUtils = {
       pendingAssistantIntervals: {},
       pendingToolCallsByChatId: {},
       suggestionsByChatId: {},
-      citationsByChatId: {}
+      citationsByChatId: {},
+      chartsByChatId: {}
     };
   },
 
@@ -512,7 +514,8 @@ export const stateUtils = {
       pendingAssistantIntervals: {},
       pendingToolCallsByChatId: {},
       suggestionsByChatId: {},
-      citationsByChatId: {}
+      citationsByChatId: {},
+      chartsByChatId: {}
     };
   },
 

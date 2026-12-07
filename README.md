@@ -35,6 +35,7 @@ Demo workspace showcasing AI-assisted workflows for **Finance Proposal Assistant
 * **Guardrails** - `SafeGuardAdvisor` plus `<data>` delimiters around RAG context on the assistant chat client
 * **Multi-Model Support** - Ollama, OpenAI, Azure OpenAI ([AZURE_OPENAI_SETUP.md](./AZURE_OPENAI_SETUP.md)), OpenRouter ([OPENROUTER_SETUP.md](./OPENROUTER_SETUP.md)), and LM Studio profiles
 * **TypeScript UI** - Modern web interface with dark/light/auto theme support
+* **External search & charts (P09)** - Optional Tavily `webSearch` / Finnhub `getMarketSnapshot` (cached; keys in `.env`), inline SVG bar/donut charts from `emitChart`, and Lucene `ToolSearchToolCallingAdvisor` for progressive tool disclosure
 
 ## Proposal Creation UX
 
@@ -42,7 +43,7 @@ Advisors create proposals in two ways:
 
 1. **Confirmation card.** When chat pauses on `createProposal`, the UI shows the arguments and **Allow** / **Deny**. Those buttons call `POST /ask/decisions`.
 2. **Proposal builder.** A side panel loads clients, accounts, risks, and models from MCP REST and submits `POST /api/proposals`. Advisors can fill the form from a note (`POST /proposals/draft`), challenge the draft (`POST /proposals/critique`), and generate a client-facing rationale (`POST /proposals/rationale`).
-3. **Chat** stays available for questions and recommendations, with optional follow-up suggestion chips on completed answers. Streaming shows live MCP tool progress and a **Stop** button that aborts generation.
+3. **Chat** stays available for questions and recommendations, with optional follow-up suggestion chips, RAG citation chips, and inline charts on completed answers. Streaming shows live MCP tool progress and a **Stop** button that aborts generation.
 
 Details for agents: [AGENTS.md – Proposal Creation UX](./AGENTS.md#proposal-creation-ux). Spec, plan, and feature backlog: [docs/roadmap.md](./docs/roadmap.md).
 

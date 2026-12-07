@@ -11,7 +11,7 @@ This file holds all plans for the assistant:
 
 ## Part 1. Spring AI and MCP feature backlog
 
-**Status:** P00–P08 are `DONE`. P09 is an idea backlog.  
+**Status:** P00–P09 are `DONE`.  
 **Scope:** Pet project to explore **Spring Boot 4.2**, **Spring AI 2.1**, and **MCP (Streamable HTTP)**.
 
 ### Pet-project principles (no overengineering)
@@ -50,7 +50,7 @@ This file holds all plans for the assistant:
 | 3 | P06 | Multimodal input and voice | `UserMessage` `Media`, Tika PDF reader, `TranscriptionModel` / Web Speech | DONE | M |
 | 4 | P07 | Agentic workflows and client memory | Evaluator-Optimizer loop, model routing, custom memory `Advisor` | DONE | M |
 | 4 | P08 | Spring AI Evaluators and GenAI observability | `RelevancyEvaluator`, `FactCheckingEvaluator`, Micrometer `gen_ai.*` + Zipkin | DONE | S |
-| 5 | P09 | External search tool and generative UI charts | `ToolSearchToolCallingAdvisor`, `@Cacheable` external tool, inline chart specs in chat | IDEA | M |
+| 5 | P09 | External search tool and generative UI charts | `ToolSearchToolCallingAdvisor`, `@Cacheable` external tool, inline chart specs in chat | DONE | M |
 
 ---
 
@@ -1090,6 +1090,81 @@ Practice Spring AI's native `Evaluator` API for non-deterministic RAG grounding 
 ###### Task 3: Chat trace API + UI
 
 **Files:** `ChatMemoryRepository`, `ChatDirectoryService`, `ChatDirectoryController`, DTOs, tests, `ui/src/api.ts`, UI components, Vitest, `http/ask.http`.
+
+###### Task 4: Docs
+
+**Files:** `AGENTS.md`, `README.md`, `docs/roadmap.md` (`DONE` after green tests / LGTM).
+
+---
+
+### P09. External search tool and generative UI charts
+
+#### P09 spec
+
+**Date:** 2026-12-06  
+**Status:** DONE
+
+##### Intent
+
+Practice progressive tool disclosure with Spring AI `ToolSearchToolCallingAdvisor`, optional cached external search tools, and generative UI chart blocks inside chat.
+
+##### Goals
+
+- Optional `webSearch` (Tavily) and `getMarketSnapshot` (Finnhub) local `@Tool`s, enabled only when API keys are set, cached with `@Cacheable` + Caffeine.
+- `emitChart` local tool that emits bar/donut chart specs on completed answers; UI renders lightweight SVG.
+- Enable `ToolSearchToolCallingAdvisor` (Lucene index) so tool schemas are disclosed on demand.
+
+##### Non-goals
+
+- Paid search always on in CI or default local demos without keys.
+- Heavy chart libraries (Chart.js, D3, etc.).
+- Enterprise rate limiting, vendor failover, or multi-provider search aggregation.
+- Changing MCP write-tool confirmation policy.
+
+##### Constraints
+
+- Keep `/ask`, `/ask/stream`, `/ask/decisions`, `/proposals/*`, MCP `/api/*`, and Vitest gates green.
+- Draft ChatClient stays read-only MCP (no external search on draft).
+- Charts/suggestions/citations clear when `pendingToolCalls` is set.
+- Follow ASD-STE100 / УТР in docs; do not add `Co-authored-by` trailers.
+
+##### Design
+
+1. **AI-0901** – Conditional Tavily/Finnhub tools + Caffeine cache; wire into main ChatClient and `toolCallingOptions()`.
+2. **AI-0902** – `emitChart` + `ChartBridge` → `charts` on `AnswerResponse` / `AnswerStreamEvent` → SVG in UI.
+3. **AI-0903** – `spring-ai-starter-tool-search-advisor` with Lucene; align session id with SessionAdvisors.
+
+---
+
+#### P09 implementation plan
+
+> **Workspace skills:** `.agents/skills/ui-test-suite/SKILL.md` for UI tests; assistant tests under `assistant/src/test`.
+
+**Architecture:** Add local `@Tool` beans for search and charts on `proposalAssistantChatClient`. Enable ToolSearch advisor via Boot properties. Extend answer DTOs and UI chip-row pattern for charts.
+
+##### Global Constraints
+
+- Missing API keys omit search tools (no startup failure).
+- `toolCallingOptions()` must include local + MCP callbacks.
+- Keep `ToolIterationLoggingAdvisor` working inside the tool-search loop.
+
+##### Review Focus
+
+- External tools absent when keys blank; cache avoids repeat HTTP.
+- Charts only on completed answers; confirmation card hides charts.
+- Tool search does not break confirmation, tool events, or decide continuation.
+
+###### Task 1: External search tools + cache
+
+**Files:** properties, `ExternalMarketTools`, `CacheConfig`, `AssistantConfiguration`, `ChatAssistantService`, `AssistantConstants`, `example.env`, unit tests.
+
+###### Task 2: Chart tool + UI SVG
+
+**Files:** DTOs, `ChartTools` / `ChartBridge`, answer DTOs, `ChatAssistantService`, UI types/state/chat-service/ui-components/styles, Vitest.
+
+###### Task 3: ToolSearchToolCallingAdvisor
+
+**Files:** `assistant/pom.xml`, `application.yml`, config test.
 
 ###### Task 4: Docs
 

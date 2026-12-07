@@ -1,9 +1,12 @@
 package dev.vlaship.ai.proposal.assistant.service;
 
+import dev.vlaship.ai.proposal.assistant.config.ChartBridge;
 import dev.vlaship.ai.proposal.assistant.config.ClientMemoryAdvisor;
 import dev.vlaship.ai.proposal.assistant.config.ToolEventBridge;
 import dev.vlaship.ai.proposal.assistant.config.ToolIterationLoggingAdvisor;
 import dev.vlaship.ai.proposal.assistant.dto.AnswerStreamEvent;
+import dev.vlaship.ai.proposal.assistant.dto.ChartBlockResponse;
+import dev.vlaship.ai.proposal.assistant.dto.ChartSegmentResponse;
 import dev.vlaship.ai.proposal.assistant.dto.FollowUpSuggestions;
 import dev.vlaship.ai.proposal.assistant.dto.ToolCallDecisionRequest;
 import dev.vlaship.ai.proposal.assistant.dto.ToolCallDecisionsRequest;
@@ -38,6 +41,7 @@ import org.springframework.ai.rag.retrieval.search.VectorStoreDocumentRetriever;
 import org.springframework.ai.vectorstore.filter.Filter;
 import org.springframework.ai.model.tool.ToolCallDecision;
 import org.springframework.ai.model.tool.ToolCallDecisions;
+import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.model.tool.ToolExecutionResult;
 import org.springframework.ai.tool.ToolCallback;
@@ -93,6 +97,9 @@ class ChatAssistantServiceTest {
     private SyncMcpToolCallbackProvider syncMcpToolCallbackProvider;
 
     @Mock
+    private org.springframework.ai.tool.ToolCallbackProvider localAssistantTools;
+
+    @Mock
     private MultimodalAttachmentService multimodalAttachmentService;
 
     @Mock
@@ -102,6 +109,10 @@ class ChatAssistantServiceTest {
 
     @BeforeEach
     void setUp() {
+        org.mockito.Mockito.lenient().when(localAssistantTools.getToolCallbacks())
+                .thenReturn(new org.springframework.ai.tool.ToolCallback[0]);
+        org.mockito.Mockito.lenient().when(syncMcpToolCallbackProvider.getToolCallbacks())
+                .thenReturn(new org.springframework.ai.tool.ToolCallback[0]);
         service = new ChatAssistantService(
                 proposalAssistantChatClient,
                 summarizeClient,
@@ -111,6 +122,7 @@ class ChatAssistantServiceTest {
                 pendingToolConfirmationStore,
                 toolCallingManager,
                 syncMcpToolCallbackProvider,
+                localAssistantTools,
                 multimodalAttachmentService,
                 advisorMemoryService,
                 JsonMapper.builder().build()
@@ -222,6 +234,7 @@ class ChatAssistantServiceTest {
         when(proposalAssistantChatClient.prompt()
                 .messages(ArgumentMatchers.<Message>any())
                 .options(any())
+                .toolContext(any())
                 .advisors(advisorsCaptor.capture())
                 .call()
                 .chatResponse())
@@ -255,6 +268,7 @@ class ChatAssistantServiceTest {
 
         when(chatRepository.save(any(Chat.class))).thenReturn(savedChat);
         when(proposalAssistantChatClient.prompt().user(anyString())
+                .toolContext(any())
                 .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any()).call().chatResponse())
                 .thenReturn(chatResponse);
         when(summarizeClient.prompt(anyString()).call().content())
@@ -298,6 +312,7 @@ class ChatAssistantServiceTest {
 
         when(chatDirectoryService.findChat(userId, chatId)).thenReturn(savedChat);
         when(proposalAssistantChatClient.prompt().user(anyString())
+                .toolContext(any())
                 .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any()).call().chatResponse())
                 .thenReturn(chatResponse);
 
@@ -346,6 +361,7 @@ class ChatAssistantServiceTest {
         when(proposalAssistantChatClient.prompt()
                 .messages(ArgumentMatchers.<Message>any())
                 .options(any())
+                .toolContext(any())
                 .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any())
                 .call()
                 .chatResponse())
@@ -385,6 +401,7 @@ class ChatAssistantServiceTest {
 
         when(chatDirectoryService.findChat(userId, chatId)).thenReturn(existingChat);
         when(proposalAssistantChatClient.prompt().user(anyString())
+                .toolContext(any())
                 .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any()).stream().chatResponse())
                 .thenReturn(Flux.just(
                         textResponse("Hello "),
@@ -424,6 +441,7 @@ class ChatAssistantServiceTest {
         when(multimodalAttachmentService.prepare(eq("Compare"), any())).thenReturn(prepared);
         when(proposalAssistantChatClient.prompt()
                 .user(ArgumentMatchers.<Consumer<ChatClient.PromptUserSpec>>any())
+                .toolContext(any())
                 .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any())
                 .stream()
                 .chatResponse())
@@ -458,6 +476,7 @@ class ChatAssistantServiceTest {
         when(multimodalAttachmentService.prepare(eq("Compare"), any())).thenReturn(prepared);
         when(proposalAssistantChatClient.prompt()
                 .user(ArgumentMatchers.<Consumer<ChatClient.PromptUserSpec>>any())
+                .toolContext(any())
                 .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any())
                 .stream()
                 .chatResponse())
@@ -494,6 +513,7 @@ class ChatAssistantServiceTest {
 
         when(chatDirectoryService.findChat(userId, chatId)).thenReturn(savedChat);
         when(proposalAssistantChatClient.prompt().user(anyString())
+                .toolContext(any())
                 .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any()).call().chatResponse())
                 .thenReturn(chatResponse);
 
@@ -513,6 +533,7 @@ class ChatAssistantServiceTest {
 
         when(chatDirectoryService.findChat(userId, chatId)).thenReturn(savedChat);
         when(proposalAssistantChatClient.prompt().user(anyString())
+                .toolContext(any())
                 .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any()).call().chatResponse())
                 .thenReturn(chatResponse);
         when(suggestClient.prompt().user(anyString()).call().entity(FollowUpSuggestions.class))
@@ -537,6 +558,7 @@ class ChatAssistantServiceTest {
 
         when(chatDirectoryService.findChat(userId, chatId)).thenReturn(existingChat);
         when(proposalAssistantChatClient.prompt().user(anyString())
+                .toolContext(any())
                 .advisors(advisorsCaptor.capture())
                 .stream()
                 .chatResponse())
@@ -586,6 +608,7 @@ class ChatAssistantServiceTest {
 
         when(chatDirectoryService.findChat(userId, chatId)).thenReturn(existingChat);
         when(proposalAssistantChatClient.prompt().user(anyString())
+                .toolContext(any())
                 .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any()).stream().chatResponse())
                 .thenReturn(Flux.error(new RuntimeException("upstream down")));
 
@@ -607,6 +630,7 @@ class ChatAssistantServiceTest {
 
         when(chatDirectoryService.findChat(userId, chatId)).thenReturn(existingChat);
         when(proposalAssistantChatClient.prompt().user(anyString())
+                .toolContext(any())
                 .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any()).stream().chatResponse())
                 .thenReturn(Flux.just(textResponse("Partial")).concatWith(Flux.never()));
 
@@ -633,6 +657,7 @@ class ChatAssistantServiceTest {
 
         when(chatDirectoryService.findChat(userId, chatId)).thenReturn(savedChat);
         when(proposalAssistantChatClient.prompt().user(anyString())
+                .toolContext(any())
                 .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any()).call().chatResponse())
                 .thenReturn(chatResponse);
         when(suggestClient.prompt().user(anyString()).call().entity(FollowUpSuggestions.class))
@@ -675,6 +700,7 @@ class ChatAssistantServiceTest {
 
         when(chatDirectoryService.findChat(userId, chatId)).thenReturn(savedChat);
         when(proposalAssistantChatClient.prompt().user(anyString())
+                .toolContext(any())
                 .advisors(captor.capture()).call().chatResponse())
                 .thenReturn(chatResponse);
         when(suggestClient.prompt().user(anyString()).call().entity(FollowUpSuggestions.class))
@@ -716,6 +742,7 @@ class ChatAssistantServiceTest {
 
         when(chatDirectoryService.findChat(userId, chatId)).thenReturn(existingChat);
         when(proposalAssistantChatClient.prompt().user(anyString())
+                .toolContext(any())
                 .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any()).stream().chatResponse())
                 .thenReturn(Flux.just(withDocs));
         when(suggestClient.prompt().user(anyString()).call().entity(FollowUpSuggestions.class))
@@ -728,6 +755,198 @@ class ChatAssistantServiceTest {
         assertThat(events.getLast().pendingToolCalls()).isNull();
         assertThat(events.getLast().citations()).hasSize(1);
         assertThat(events.getLast().citations().getFirst().id()).isEqualTo("doc-1");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void askReturnsChartsCollectedFromChartBridge() {
+        var userId = UUID.randomUUID();
+        var chatId = UUID.randomUUID();
+        var savedChat = new Chat(chatId, userId, "Existing", Instant.now());
+        ArgumentCaptor<Map<String, Object>> toolContextCaptor = ArgumentCaptor.forClass(Map.class);
+
+        when(chatDirectoryService.findChat(userId, chatId)).thenReturn(savedChat);
+        when(proposalAssistantChatClient.prompt().user(anyString())
+                .toolContext(toolContextCaptor.capture())
+                .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any()).call().chatResponse())
+                .thenAnswer(invocation -> {
+                    var bridge = (ChartBridge) toolContextCaptor.getValue().get(ChartBridge.TOOL_CONTEXT_KEY);
+                    bridge.add(new ChartBlockResponse(
+                            "bar",
+                            "Allocation",
+                            List.of(new ChartSegmentResponse("Equity", 60.0, null))
+                    ));
+                    return textResponse("Here is the mix");
+                });
+        when(suggestClient.prompt().user(anyString()).call().entity(FollowUpSuggestions.class))
+                .thenReturn(new FollowUpSuggestions(List.of()));
+
+        var response = service.ask(userId, "Show allocation", chatId);
+
+        assertThat(response.pendingToolCalls()).isNull();
+        assertThat(response.charts()).hasSize(1);
+        assertThat(response.charts().getFirst().title()).isEqualTo("Allocation");
+        assertThat(response.charts().getFirst().segments().getFirst().label()).isEqualTo("Equity");
+    }
+
+    @Test
+    void askOmitsChartsWhenPendingToolCallsExist() {
+        var userId = UUID.randomUUID();
+        var chatId = UUID.randomUUID();
+        var savedChat = new Chat(chatId, userId, "Existing", Instant.now());
+        var toolCall = new AssistantMessage.ToolCall("call_1", "function", "createProposal", "{\"amount\":50000}");
+        var assistant = AssistantMessage.builder()
+                .content("")
+                .toolCalls(List.of(toolCall))
+                .build();
+        var chatResponse = ChatResponse.builder()
+                .generations(List.of(new Generation(assistant)))
+                .metadata(ChatResponseMetadata.builder()
+                        .metadata(Map.of(ToolCallDecisions.AWAITING_DECISION_METADATA_KEY, List.of("call_1")))
+                        .build())
+                .build();
+
+        when(chatDirectoryService.findChat(userId, chatId)).thenReturn(savedChat);
+        when(proposalAssistantChatClient.prompt().user(anyString())
+                .toolContext(any())
+                .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any()).call().chatResponse())
+                .thenReturn(chatResponse);
+
+        var response = service.ask(userId, "Create the proposal", chatId);
+
+        assertThat(response.pendingToolCalls()).isNotEmpty();
+        assertThat(response.charts()).isNull();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void askStreamEmitsChartsOnCompletedEvent() {
+        var userId = UUID.randomUUID();
+        var chatId = UUID.randomUUID();
+        var existingChat = new Chat(chatId, userId, "Existing", Instant.now());
+        ArgumentCaptor<Map<String, Object>> toolContextCaptor = ArgumentCaptor.forClass(Map.class);
+
+        when(chatDirectoryService.findChat(userId, chatId)).thenReturn(existingChat);
+        when(proposalAssistantChatClient.prompt().user(anyString())
+                .toolContext(toolContextCaptor.capture())
+                .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any()).stream().chatResponse())
+                .thenAnswer(invocation -> {
+                    var bridge = (ChartBridge) toolContextCaptor.getValue().get(ChartBridge.TOOL_CONTEXT_KEY);
+                    bridge.add(new ChartBlockResponse(
+                            "donut",
+                            "Mix",
+                            List.of(new ChartSegmentResponse("Cash", 10.0, null))
+                    ));
+                    return Flux.just(textResponse("Donut ready"));
+                });
+        when(suggestClient.prompt().user(anyString()).call().entity(FollowUpSuggestions.class))
+                .thenReturn(new FollowUpSuggestions(List.of()));
+
+        var events = service.askStream(userId, "Show mix", chatId).collectList().block();
+
+        assertThat(events).isNotNull();
+        assertThat(events.getLast().done()).isTrue();
+        assertThat(events.getLast().pendingToolCalls()).isNull();
+        assertThat(events.getLast().charts()).hasSize(1);
+        assertThat(events.getLast().charts().getFirst().title()).isEqualTo("Mix");
+    }
+
+    @Test
+    void askStreamOmitsChartsWhenPendingToolCallsExist() {
+        var userId = UUID.randomUUID();
+        var chatId = UUID.randomUUID();
+        var existingChat = new Chat(chatId, userId, "Existing", Instant.now());
+        var toolCall = new AssistantMessage.ToolCall("call_1", "function", "createProposal", "{\"amount\":50000}");
+        var assistant = AssistantMessage.builder()
+                .content("")
+                .toolCalls(List.of(toolCall))
+                .build();
+        var pending = ChatResponse.builder()
+                .generations(List.of(new Generation(assistant)))
+                .metadata(ChatResponseMetadata.builder()
+                        .metadata(Map.of(ToolCallDecisions.AWAITING_DECISION_METADATA_KEY, List.of("call_1")))
+                        .build())
+                .build();
+
+        when(chatDirectoryService.findChat(userId, chatId)).thenReturn(existingChat);
+        when(proposalAssistantChatClient.prompt().user(anyString())
+                .toolContext(any())
+                .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any()).stream().chatResponse())
+                .thenReturn(Flux.just(pending));
+
+        var events = service.askStream(userId, "Create proposal", chatId).collectList().block();
+
+        assertThat(events).isNotNull();
+        assertThat(events.getLast().pendingToolCalls()).isNotEmpty();
+        assertThat(events.getLast().charts()).isNull();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void decidePassesLocalAndMcpCallbacksAndReturnsContinuationCharts() {
+        var userId = UUID.randomUUID();
+        var chatId = UUID.randomUUID();
+        var chat = new Chat(chatId, userId, "Existing", Instant.now());
+        var toolCall = new AssistantMessage.ToolCall("call_1", "function", "createProposal", "{}");
+        var pausedAssistant = AssistantMessage.builder()
+                .content("")
+                .toolCalls(List.of(toolCall))
+                .build();
+        var paused = ChatResponse.builder()
+                .generations(List.of(new Generation(pausedAssistant)))
+                .metadata(ChatResponseMetadata.builder()
+                        .metadata(Map.of(ToolCallDecisions.AWAITING_DECISION_METADATA_KEY, List.of("call_1")))
+                        .build())
+                .build();
+        var toolResultMessage = ToolResponseMessage.builder()
+                .responses(List.of(new ToolResponseMessage.ToolResponse(
+                        "call_1", "createProposal", "{\"id\":\"P1\"}"
+                )))
+                .build();
+        var executionResult = ToolExecutionResult.builder()
+                .conversationHistory(List.of(pausedAssistant, toolResultMessage))
+                .build();
+        var mcpCallback = mock(ToolCallback.class);
+        var localCallback = mock(ToolCallback.class);
+        ArgumentCaptor<Map<String, Object>> toolContextCaptor = ArgumentCaptor.forClass(Map.class);
+        ArgumentCaptor<Prompt> promptCaptor = ArgumentCaptor.forClass(Prompt.class);
+
+        when(pendingToolConfirmationStore.find(userId, chatId))
+                .thenReturn(Optional.of(new PendingToolConfirmationStore.PendingConfirmation(userId, chatId, paused)));
+        when(chatDirectoryService.findChat(userId, chatId)).thenReturn(chat);
+        when(syncMcpToolCallbackProvider.getToolCallbacks()).thenReturn(new ToolCallback[]{mcpCallback});
+        when(localAssistantTools.getToolCallbacks()).thenReturn(new ToolCallback[]{localCallback});
+        when(toolCallingManager.executeToolCalls(promptCaptor.capture(), eq(paused), any(ToolCallDecisions.class)))
+                .thenReturn(executionResult);
+        when(proposalAssistantChatClient.prompt()
+                .messages(ArgumentMatchers.<Message>any())
+                .options(any())
+                .toolContext(toolContextCaptor.capture())
+                .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any())
+                .call()
+                .chatResponse())
+                .thenAnswer(invocation -> {
+                    var bridge = (ChartBridge) toolContextCaptor.getValue().get(ChartBridge.TOOL_CONTEXT_KEY);
+                    bridge.add(new ChartBlockResponse(
+                            "bar",
+                            "After allow",
+                            List.of(new ChartSegmentResponse("Bond", 40.0, null))
+                    ));
+                    return textResponse("Proposal P1 created");
+                });
+        when(suggestClient.prompt().user(anyString()).call().entity(FollowUpSuggestions.class))
+                .thenReturn(new FollowUpSuggestions(List.of()));
+
+        var response = service.decide(userId, new ToolCallDecisionsRequest(
+                chatId,
+                List.of(new ToolCallDecisionRequest("call_1", true, null))
+        ));
+
+        var options = (ToolCallingChatOptions) promptCaptor.getValue().getOptions();
+        assertThat(options.getToolCallbacks()).containsExactly(mcpCallback, localCallback);
+        assertThat(response.answer()).isEqualTo("Proposal P1 created");
+        assertThat(response.charts()).hasSize(1);
+        assertThat(response.charts().getFirst().title()).isEqualTo("After allow");
     }
 
     @Test
@@ -753,6 +972,7 @@ class ChatAssistantServiceTest {
 
         when(chatDirectoryService.findChat(userId, chatId)).thenReturn(existingChat);
         when(proposalAssistantChatClient.prompt().user(anyString())
+                .toolContext(any())
                 .advisors(ArgumentMatchers.<Consumer<ChatClient.AdvisorSpec>>any()).stream().chatResponse())
                 .thenReturn(Flux.just(pending));
 

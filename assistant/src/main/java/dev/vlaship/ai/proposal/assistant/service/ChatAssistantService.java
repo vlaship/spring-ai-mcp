@@ -1,11 +1,13 @@
 package dev.vlaship.ai.proposal.assistant.service;
 
 import dev.vlaship.ai.proposal.assistant.AssistantConstants;
+import dev.vlaship.ai.proposal.assistant.config.ChartBridge;
 import dev.vlaship.ai.proposal.assistant.config.ClientMemoryAdvisor;
 import dev.vlaship.ai.proposal.assistant.config.ToolEventBridge;
 import dev.vlaship.ai.proposal.assistant.config.ToolIterationLoggingAdvisor;
 import dev.vlaship.ai.proposal.assistant.dto.AnswerResponse;
 import dev.vlaship.ai.proposal.assistant.dto.AnswerStreamEvent;
+import dev.vlaship.ai.proposal.assistant.dto.ChartBlockResponse;
 import dev.vlaship.ai.proposal.assistant.dto.FollowUpSuggestions;
 import dev.vlaship.ai.proposal.assistant.dto.PendingToolCallResponse;
 import dev.vlaship.ai.proposal.assistant.dto.RagCitationResponse;
@@ -33,6 +35,8 @@ import org.springframework.ai.model.tool.ToolExecutionResult;
 import org.springframework.ai.rag.advisor.RetrievalAugmentationAdvisor;
 import org.springframework.ai.rag.retrieval.search.VectorStoreDocumentRetriever;
 import org.springframework.ai.session.advisor.SessionAdvisors;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.vectorstore.filter.Filter;
 import org.springframework.ai.vectorstore.filter.FilterExpressionTextParser;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -43,7 +47,9 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -70,6 +76,7 @@ public class ChatAssistantService {
     private final PendingToolConfirmationStore pendingToolConfirmationStore;
     private final ToolCallingManager toolCallingManager;
     private final SyncMcpToolCallbackProvider syncMcpToolCallbackProvider;
+    private final ToolCallbackProvider localAssistantTools;
     private final MultimodalAttachmentService multimodalAttachmentService;
     private final AdvisorMemoryService advisorMemoryService;
     private final ObjectMapper objectMapper;
@@ -83,6 +90,7 @@ public class ChatAssistantService {
             PendingToolConfirmationStore pendingToolConfirmationStore,
             ToolCallingManager toolCallingManager,
             SyncMcpToolCallbackProvider syncMcpToolCallbackProvider,
+            @Qualifier("localAssistantTools") ToolCallbackProvider localAssistantTools,
             MultimodalAttachmentService multimodalAttachmentService,
             AdvisorMemoryService advisorMemoryService,
             ObjectMapper objectMapper
@@ -95,6 +103,7 @@ public class ChatAssistantService {
         this.pendingToolConfirmationStore = pendingToolConfirmationStore;
         this.toolCallingManager = toolCallingManager;
         this.syncMcpToolCallbackProvider = syncMcpToolCallbackProvider;
+        this.localAssistantTools = localAssistantTools;
         this.multimodalAttachmentService = multimodalAttachmentService;
         this.advisorMemoryService = advisorMemoryService;
         this.objectMapper = objectMapper;
@@ -118,15 +127,17 @@ public class ChatAssistantService {
         var sanitizedQuestion = Objects.requireNonNull(StringUtils.trimToEmpty(question));
         var resolvedChat = resolveChat(chatId, userId);
         var resolvedChatId = Objects.requireNonNull(resolvedChat.chatId());
+        var chartBridge = new ChartBridge();
 
         var chatResponse = proposalAssistantChatClient
                 .prompt()
                 .user(sanitizedQuestion)
+                .toolContext(chartToolContext(chartBridge))
                 .advisors(sessionAndFilter(userId, resolvedChatId, filterExpression))
                 .call()
                 .chatResponse();
 
-        return toAnswerResponse(userId, resolvedChat, sanitizedQuestion, chatResponse);
+        return toAnswerResponse(userId, resolvedChat, sanitizedQuestion, chatResponse, chartBridge);
     }
 
     @Transactional
@@ -167,19 +178,21 @@ public class ChatAssistantService {
         if (executionResult.returnDirect()) {
             var generations = ToolExecutionResult.buildGenerations(executionResult);
             var directAnswer = generations.isEmpty() ? null : generations.getFirst().getOutput().getText();
-            return finalizeAnswer(chat, "", directAnswer, List.of());
+            return finalizeAnswer(chat, "", directAnswer, List.of(), List.of());
         }
 
         var clientId = extractClientId(pending.reply());
+        var chartBridge = new ChartBridge();
         var chatResponse = proposalAssistantChatClient
                 .prompt()
                 .messages(history.getLast())
                 .options(options.mutate())
+                .toolContext(chartToolContext(chartBridge))
                 .advisors(sessionAndFilter(userId, chatId, null, clientId))
                 .call()
                 .chatResponse();
 
-        return toAnswerResponse(userId, chat, "", chatResponse);
+        return toAnswerResponse(userId, chat, "", chatResponse, chartBridge);
     }
 
     public Flux<AnswerStreamEvent> askStream(UUID userId, String question, @Nullable UUID chatId) {
@@ -200,10 +213,12 @@ public class ChatAssistantService {
         var resolvedChatId = Objects.requireNonNull(resolvedChat.chatId());
         Sinks.Many<ToolStreamEvent> toolSink = Sinks.many().unicast().onBackpressureBuffer();
         var toolBridge = new ToolEventBridge(toolSink);
+        var chartBridge = new ChartBridge();
 
         var stream = proposalAssistantChatClient
                 .prompt()
                 .user(sanitizedQuestion)
+                .toolContext(chartToolContext(chartBridge))
                 .advisors(spec -> {
                     sessionAndFilter(userId, resolvedChatId, filterExpression).accept(spec);
                     spec.param(ToolIterationLoggingAdvisor.TOOL_EVENT_BRIDGE_KEY, toolBridge);
@@ -211,7 +226,9 @@ public class ChatAssistantService {
                 .stream()
                 .chatResponse();
 
-        return mergeAskStream(userId, sanitizedQuestion, resolvedChat, resolvedChatId, toolSink, toolBridge, stream);
+        return mergeAskStream(
+                userId, sanitizedQuestion, resolvedChat, resolvedChatId, toolSink, toolBridge, chartBridge, stream
+        );
     }
 
     public Flux<AnswerStreamEvent> askMultimodalStream(
@@ -229,6 +246,7 @@ public class ChatAssistantService {
         var resolvedChatId = Objects.requireNonNull(resolvedChat.chatId());
         Sinks.Many<ToolStreamEvent> toolSink = Sinks.many().unicast().onBackpressureBuffer();
         var toolBridge = new ToolEventBridge(toolSink);
+        var chartBridge = new ChartBridge();
 
         var stream = proposalAssistantChatClient
                 .prompt()
@@ -238,6 +256,7 @@ public class ChatAssistantService {
                         userSpec.media(prepared.media().toArray(Media[]::new));
                     }
                 })
+                .toolContext(chartToolContext(chartBridge))
                 .advisors(spec -> {
                     sessionAndFilter(userId, resolvedChatId, filterExpression).accept(spec);
                     spec.param(ToolIterationLoggingAdvisor.TOOL_EVENT_BRIDGE_KEY, toolBridge);
@@ -252,6 +271,7 @@ public class ChatAssistantService {
                 resolvedChatId,
                 toolSink,
                 toolBridge,
+                chartBridge,
                 stream
         );
     }
@@ -263,6 +283,7 @@ public class ChatAssistantService {
             UUID resolvedChatId,
             Sinks.Many<ToolStreamEvent> toolSink,
             ToolEventBridge toolBridge,
+            ChartBridge chartBridge,
             Flux<ChatResponse> stream
     ) {
         var builder = new StringBuilder();
@@ -304,12 +325,14 @@ public class ChatAssistantService {
 
             var finalAnswer = builder.toString();
             var citations = extractCitations(chatResponse);
-            var response = finalizeAnswer(resolvedChat, sanitizedQuestion, finalAnswer, citations);
+            var charts = chartBridge.snapshot();
+            var response = finalizeAnswer(resolvedChat, sanitizedQuestion, finalAnswer, citations, charts);
             return AnswerStreamEvent.completed(
                     resolvedChatId,
                     finalAnswer,
                     response.suggestions(),
-                    response.citations()
+                    response.citations(),
+                    response.charts()
             );
         });
 
@@ -330,7 +353,8 @@ public class ChatAssistantService {
             UUID userId,
             Chat resolvedChat,
             String sanitizedQuestion,
-            @Nullable ChatResponse chatResponse
+            @Nullable ChatResponse chatResponse,
+            ChartBridge chartBridge
     ) {
         var resolvedChatId = Objects.requireNonNull(resolvedChat.chatId());
         if (chatResponse == null) {
@@ -347,7 +371,8 @@ public class ChatAssistantService {
                 resolvedChat,
                 sanitizedQuestion,
                 extractText(chatResponse),
-                extractCitations(chatResponse)
+                extractCitations(chatResponse),
+                chartBridge.snapshot()
         );
     }
 
@@ -383,9 +408,16 @@ public class ChatAssistantService {
     }
 
     private ToolCallingChatOptions toolCallingOptions() {
+        var callbacks = new ArrayList<ToolCallback>();
+        callbacks.addAll(Arrays.asList(syncMcpToolCallbackProvider.getToolCallbacks()));
+        callbacks.addAll(Arrays.asList(localAssistantTools.getToolCallbacks()));
         return ToolCallingChatOptions.builder()
-                .toolCallbacks(List.of(syncMcpToolCallbackProvider.getToolCallbacks()))
+                .toolCallbacks(callbacks)
                 .build();
+    }
+
+    private static Map<String, Object> chartToolContext(ChartBridge chartBridge) {
+        return Map.of(ChartBridge.TOOL_CONTEXT_KEY, chartBridge);
     }
 
     @Nullable
@@ -596,7 +628,8 @@ public class ChatAssistantService {
             Chat resolvedChat,
             String sanitizedQuestion,
             @Nullable String answer,
-            List<RagCitationResponse> citations
+            List<RagCitationResponse> citations,
+            List<ChartBlockResponse> charts
     ) {
         var resolvedChatId = Objects.requireNonNull(resolvedChat.chatId());
         if (StringUtils.isBlank(answer)) {
@@ -621,7 +654,8 @@ public class ChatAssistantService {
                 resolvedChatId,
                 answer,
                 suggestions.isEmpty() ? null : suggestions,
-                citations.isEmpty() ? null : citations
+                citations.isEmpty() ? null : citations,
+                charts.isEmpty() ? null : charts
         );
     }
 

@@ -244,6 +244,7 @@ class App {
     this.clearAllPendingToolCalls();
     this.clearAllSuggestions();
     this.clearAllCitations();
+    this.clearAllCharts();
     this.clearMcpPromptChips();
     
     this.renderActiveChat('Choose a user, then start a new chat or open an existing one.');
@@ -452,6 +453,7 @@ class App {
       pendingToolCalls: stateManager.getPendingToolCalls(key),
       suggestions: stateManager.getSuggestions(key),
       citations: stateManager.getCitations(key),
+      charts: stateManager.getCharts(key),
       isBusy: stateManager.getState().isSending,
       onDecision: (allow: boolean, message?: string) => {
         void this.handleToolDecision(allow, message);
@@ -526,6 +528,13 @@ class App {
     const citations = stateManager.getState().citationsByChatId;
     Object.keys(citations).forEach((chatId) => {
       stateManager.clearCitations(chatId);
+    });
+  }
+
+  private clearAllCharts(): void {
+    const charts = stateManager.getState().chartsByChatId;
+    Object.keys(charts).forEach((chatId) => {
+      stateManager.clearCharts(chatId);
     });
   }
 

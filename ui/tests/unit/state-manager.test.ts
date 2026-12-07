@@ -225,6 +225,7 @@ describe('StateManager Unit Tests', () => {
       expect(state.pendingToolCallsByChatId).toEqual({});
       expect(state.suggestionsByChatId).toEqual({});
       expect(state.citationsByChatId).toEqual({});
+      expect(state.chartsByChatId).toEqual({});
     });
 
     it('should initialize draft history', () => {
@@ -279,6 +280,32 @@ describe('StateManager Unit Tests', () => {
         { id: 'doc-2', title: 'Moderate Guide', snippet: null }
       ]);
       expect(stateManager.getCitations(DRAFT_CHAT_KEY)).toEqual([]);
+    });
+  });
+
+  describe('charts', () => {
+    it('sets, reads, and clears charts per chat', () => {
+      stateManager.setCharts('chat123', [
+        { type: 'bar', title: 'Allocation', segments: [{ label: 'Equity', value: 60 }] }
+      ]);
+      expect(stateManager.getCharts('chat123')).toEqual([
+        { type: 'bar', title: 'Allocation', segments: [{ label: 'Equity', value: 60 }] }
+      ]);
+
+      stateManager.setCharts('chat123', []);
+      expect(stateManager.getCharts('chat123')).toEqual([]);
+      expect(stateManager.getState().chartsByChatId).toEqual({});
+    });
+
+    it('moves charts when a draft chat becomes a real chat', () => {
+      stateManager.setCharts(DRAFT_CHAT_KEY, [
+        { type: 'donut', title: 'Mix', segments: [{ label: 'Bond', value: 40 }] }
+      ]);
+      stateManager.ensureChatSelection('chat-real', DRAFT_CHAT_KEY);
+      expect(stateManager.getCharts('chat-real')).toEqual([
+        { type: 'donut', title: 'Mix', segments: [{ label: 'Bond', value: 40 }] }
+      ]);
+      expect(stateManager.getCharts(DRAFT_CHAT_KEY)).toEqual([]);
     });
   });
 

@@ -86,6 +86,7 @@ export class ChatService {
     stateManager.addAssistantPlaceholder(historyKey);
     stateManager.clearSuggestions(historyKey);
     stateManager.clearCitations(historyKey);
+    stateManager.clearCharts(historyKey);
     
     stateManager.setIsSending(true);
 
@@ -141,10 +142,12 @@ export class ChatService {
             stateManager.setPendingToolCalls(resolvedChatId, event.pendingToolCalls);
             stateManager.clearSuggestions(resolvedChatId);
             stateManager.clearCitations(resolvedChatId);
+            stateManager.clearCharts(resolvedChatId);
           } else {
             stateManager.resolveAssistantPlaceholder(currentHistoryKey, finalAnswer);
             stateManager.setSuggestions(resolvedChatId, event.suggestions ?? null);
             stateManager.setCitations(resolvedChatId, event.citations ?? null);
+            stateManager.setCharts(resolvedChatId, event.charts ?? null);
           }
           stateManager.setIsSending(false);
           onComplete?.(resolvedChatId, finalAnswer);
@@ -196,6 +199,7 @@ export class ChatService {
     stateManager.setChatHistory(DRAFT_CHAT_KEY, []);
     stateManager.clearSuggestions(DRAFT_CHAT_KEY);
     stateManager.clearCitations(DRAFT_CHAT_KEY);
+    stateManager.clearCharts(DRAFT_CHAT_KEY);
     
     const pendingId = state.pendingAssistantByChatId[DRAFT_CHAT_KEY];
     if (pendingId) {
@@ -250,10 +254,12 @@ export class ChatService {
         stateManager.setPendingToolCalls(chatId, response.pendingToolCalls);
         stateManager.clearSuggestions(chatId);
         stateManager.clearCitations(chatId);
+        stateManager.clearCharts(chatId);
       } else {
         stateManager.clearPendingToolCalls(chatId);
         stateManager.setSuggestions(chatId, response.suggestions ?? null);
         stateManager.setCitations(chatId, response.citations ?? null);
+        stateManager.setCharts(chatId, response.charts ?? null);
       }
       const answerText = response.answer;
       if (answerText?.trim()) {

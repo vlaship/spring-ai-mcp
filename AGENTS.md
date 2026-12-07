@@ -98,7 +98,13 @@ Advisors use chat and a proposal builder.
 
 MCP tools and the assistant confirmation policy stay in place.
 
-Spec and backlog: [docs/roadmap.md](./docs/roadmap.md) (P00–P08 are DONE).
+Spec and backlog: [docs/roadmap.md](./docs/roadmap.md) (P00–P09 are DONE).
+
+### P09 External search, charts, and tool search
+
+- Optional local tools `webSearch` (Tavily, `WEB_SEARCH_API_KEY`) and `getMarketSnapshot` (Finnhub, `MARKET_DATA_API_KEY`), cached with Caffeine (`@Cacheable`). Blank keys omit the tools.
+- Local `emitChart` tool queues bar/donut specs on `AnswerResponse` / `AnswerStreamEvent.charts`; UI renders lightweight SVG/CSS charts under the assistant message (hidden while a confirmation card is open).
+- `ToolSearchToolCallingAdvisor` is enabled (`spring.ai.chat.client.tool-search-advisor`, Lucene index, session id `chat_memory_conversation_id` aligned with `SessionAdvisors`).
 
 ## Coding Conventions
 
