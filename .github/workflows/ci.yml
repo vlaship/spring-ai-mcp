@@ -46,7 +46,7 @@ jobs:
         mvn -B dependency:go-offline clean package
 
     - name: Set up Node.js
-      uses: actions/setup-node@v6
+      uses: actions/setup-node@v7
       with:
         node-version: '26'
         cache: 'npm'
