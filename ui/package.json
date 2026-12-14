@@ -39,12 +39,12 @@
     "test:run:parallel": "node scripts/run-tests.js --parallel"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.1.2",
     "@vitest/ui": "^5.1.2",
     "fast-check": "^4.11.0",
     "happy-dom": "^21.0.4",
-    "msw": "^3.0.8",
+    "msw": "^3.0.10",
     "rimraf": "^6.1.4",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
