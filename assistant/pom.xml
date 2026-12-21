@@ -19,8 +19,8 @@
 
         <maven.compiler.plugin.version>3.16.0</maven.compiler.plugin.version>
 
-        <spring-boot.version>4.2.0</spring-boot.version>
-        <spring-ai.version>2.1.0</spring-ai.version>
+        <spring-boot.version>4.2.1</spring-boot.version>
+        <spring-ai.version>2.1.1</spring-ai.version>
         <lombok.version>1.18.48</lombok.version>
 
         <jackson.uuid.version>5.2.0</jackson.uuid.version>
