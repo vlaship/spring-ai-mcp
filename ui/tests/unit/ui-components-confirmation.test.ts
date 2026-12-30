@@ -213,6 +213,7 @@ describe('confirmation card', () => {
 
     const chips = history.querySelectorAll('.citation-chip');
     expect(chips).toHaveLength(2);
+    expect(chips[0]!.tagName).toBe('DETAILS');
     expect(chips[0]!.querySelector('.citation-chip__title')?.textContent)
       .toBe('Conservative Portfolio Guidelines');
     expect(chips[0]!.querySelector('.citation-chip__snippet')?.textContent)
@@ -225,5 +226,93 @@ describe('confirmation card', () => {
       citations: [{ id: 'doc-1', title: 'Hidden', snippet: 'Nope' }],
     });
     expect(history.querySelector('.citation-chips')).toBeNull();
+  });
+
+  it('renders persistent MCP tool pills and safe Markdown in assistant bubbles only', () => {
+    const { history, ui } = mount();
+    ui.renderChatHistory([
+      {
+        id: 'u1',
+        role: 'user',
+        content: '**literal** text',
+        timestamp: null,
+        status: 'complete',
+      },
+      {
+        id: 'a1',
+        role: 'assistant',
+        content: '',
+        timestamp: null,
+        status: 'pending',
+      },
+    ]);
+
+    const userBody = history.querySelector('[data-message-id="u1"] .chat-bubble__text');
+    expect(userBody?.querySelector('strong')).toBeNull();
+    expect(userBody?.textContent).toBe('**literal** text');
+
+    expect(
+      ui.updateStreamingMessage('a1', '', [{ phase: 'started', name: 'getClients' }])
+    ).toBe(true);
+    expect(history.querySelector('.tool-pill--running')?.textContent).toBe('Calling getClients…');
+
+    expect(
+      ui.updateStreamingMessage('a1', '**Summary** complete', [
+        { phase: 'finished', name: 'getClients', durationMs: 14 },
+      ])
+    ).toBe(true);
+    expect(history.querySelector('.tool-pill--done')?.textContent).toBe('getClients · 14 ms');
+    expect(history.querySelector('[data-message-id="a1"] strong')?.textContent).toBe('Summary');
+  });
+
+  it('humanizes nested tool arguments, preserves deny note across re-renders, and labels multi-call buttons Allow all / Deny all', () => {
+    const chatList = document.createElement('div');
+    const history = document.createElement('div');
+    document.body.appendChild(history);
+    const ui = createUIComponents(chatList, document.createElement('div'), history);
+
+    const nestedCall: PendingToolCall = {
+      key: 'call-nested',
+      name: 'createProposal',
+      arguments: JSON.stringify({
+        client: { id: 'c1', name: 'Client One' },
+        amount: { currency: 'USD', value: 50000 },
+        accounts: [{ id: 'a1' }, { id: 'a2' }],
+      }),
+      requiresConfirmation: true,
+    };
+    const secondCall: PendingToolCall = {
+      key: 'call-2',
+      name: 'updateProposal',
+      arguments: '{"id":"p-1"}',
+      requiresConfirmation: true,
+    };
+
+    ui.renderChatHistory([], { pendingToolCalls: [nestedCall, secondCall] });
+    const summary = history.querySelector('.tool-confirmation__summary')?.textContent ?? '';
+    expect(summary).toContain('client: Client One');
+    expect(summary).toContain('amount: USD 50000');
+    expect(summary).toContain('accounts: a1, a2');
+    expect(history.querySelector('.tool-confirmation__allow')?.textContent).toBe('Allow all');
+    expect(history.querySelector('.tool-confirmation__deny')?.textContent).toBe('Deny all');
+
+    const note = history.querySelector<HTMLTextAreaElement>('.tool-confirmation__note')!;
+    note.value = 'Needs lower risk';
+    note.dispatchEvent(new Event('input', { bubbles: true }));
+
+    history.querySelector<HTMLButtonElement>('.tool-confirmation__deny')!.click();
+    ui.renderChatHistory([], { pendingToolCalls: [nestedCall, secondCall], isBusy: false });
+    expect(history.querySelector<HTMLTextAreaElement>('.tool-confirmation__note')?.value).toBe('Needs lower risk');
+
+    ui.renderChatHistory([], { pendingToolCalls: [] });
+    ui.renderChatHistory([], { pendingToolCalls: [nestedCall] });
+    expect(history.querySelector<HTMLTextAreaElement>('.tool-confirmation__note')?.value).toBe('');
+
+    const onRetry = vi.fn();
+    ui.renderChatPlaceholder('Failed to load chats: 500', onRetry);
+    const retryBtn = chatList.querySelector<HTMLButtonElement>('button')!;
+    expect(retryBtn.textContent).toBe('Retry');
+    retryBtn.click();
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });

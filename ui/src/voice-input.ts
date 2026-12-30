@@ -57,7 +57,8 @@ export class VoiceInputController {
     private readonly getMic: () => HTMLButtonElement | null,
     private readonly onTranscript: (text: string) => void,
     private readonly onStateChange: () => void,
-    private readonly getCtor: () => SpeechRecognitionCtor | null = getSpeechRecognitionCtor
+    private readonly getCtor: () => SpeechRecognitionCtor | null = getSpeechRecognitionCtor,
+    private readonly onError?: (message: string) => void
   ) {}
 
   isListening(): boolean {
@@ -93,11 +94,14 @@ export class VoiceInputController {
       }
     };
     recognition.onerror = () => {
+      this.onError?.('Voice input failed. Check microphone permission and try again.');
       this.stop();
     };
     recognition.onend = () => {
       this.listening = false;
       mic.classList.remove(CSS_CLASSES.micActive);
+      mic.setAttribute('aria-pressed', 'false');
+      mic.textContent = 'Mic';
       this.recognition = null;
       this.onStateChange();
     };
@@ -105,12 +109,17 @@ export class VoiceInputController {
     this.recognition = recognition;
     this.listening = true;
     mic.classList.add(CSS_CLASSES.micActive);
+    mic.setAttribute('aria-pressed', 'true');
+    mic.textContent = 'Listening…';
     try {
       recognition.start();
     } catch {
       this.listening = false;
       this.recognition = null;
       mic.classList.remove(CSS_CLASSES.micActive);
+      mic.setAttribute('aria-pressed', 'false');
+      mic.textContent = 'Mic';
+      this.onError?.('Could not start voice input. Check microphone permission.');
     }
     this.onStateChange();
   }
@@ -119,7 +128,12 @@ export class VoiceInputController {
     const recognition = this.recognition;
     this.recognition = null;
     this.listening = false;
-    this.getMic()?.classList.remove(CSS_CLASSES.micActive);
+    const mic = this.getMic();
+    mic?.classList.remove(CSS_CLASSES.micActive);
+    mic?.setAttribute('aria-pressed', 'false');
+    if (mic) {
+      mic.textContent = 'Mic';
+    }
     if (recognition) {
       try {
         recognition.stop();

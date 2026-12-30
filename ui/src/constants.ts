@@ -29,7 +29,12 @@ export const DOM_SELECTORS = {
   themeToggleButton: '#themeToggle',
   themeToggleText: '#themeToggleText',
   proposalBuilder: '#proposalBuilder',
-  mcpPromptChips: '#mcpPromptChips'
+  proposalDrawerToggle: '#proposalDrawerToggle',
+  proposalDrawerBackdrop: '#proposalDrawerBackdrop',
+  mcpPromptChips: '#mcpPromptChips',
+  userLoadError: '#userLoadError',
+  chatNotice: '#chatNotice',
+  chatLiveStatus: '#chatLiveStatus'
 } as const;
 
 export const CSS_CLASSES = {
@@ -78,5 +83,6 @@ export const CSS_CLASSES = {
   attachmentChips: 'attachment-chips',
   attachmentChip: 'attachment-chip',
   attachmentChipRemove: 'attachment-chip__remove',
-  micActive: 'button--mic-active'
+  micActive: 'button--mic-active',
+  proposalPanelOpen: 'proposal-panel--open'
 } as const;

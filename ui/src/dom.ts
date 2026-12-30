@@ -33,7 +33,12 @@ export function getDOMElements(): DOMElements {
     themeToggleButton: getOptionalElement<HTMLButtonElement>(DOM_SELECTORS.themeToggleButton),
     themeToggleText: getOptionalElement<HTMLElement>(DOM_SELECTORS.themeToggleText),
     proposalBuilder: getOptionalElement<HTMLElement>(DOM_SELECTORS.proposalBuilder),
+    proposalDrawerToggle: getOptionalElement<HTMLButtonElement>(DOM_SELECTORS.proposalDrawerToggle),
+    proposalDrawerBackdrop: getOptionalElement<HTMLElement>(DOM_SELECTORS.proposalDrawerBackdrop),
     mcpPromptChips: getOptionalElement<HTMLElement>(DOM_SELECTORS.mcpPromptChips),
+    userLoadError: getOptionalElement<HTMLElement>(DOM_SELECTORS.userLoadError),
+    chatNotice: getOptionalElement<HTMLElement>(DOM_SELECTORS.chatNotice),
+    chatLiveStatus: getOptionalElement<HTMLElement>(DOM_SELECTORS.chatLiveStatus),
   };
 }
 

@@ -873,5 +873,43 @@ describe('StateManager Unit Tests', () => {
       expect(history).toHaveLength(1);
       expect(history[0].timestamp).toBeNull();
     });
+
+    it('records and updates assistant tool events while preserving them through resolution', () => {
+      stateManager.recordAssistantToolEvent('missing-chat', { phase: 'started', name: 'getClients' });
+      expect(stateManager.getHistory('missing-chat')).toHaveLength(0);
+
+      const placeholder = stateManager.addAssistantPlaceholder('chat-tools');
+      stateManager.recordAssistantToolEvent('chat-tools', { phase: 'started', name: 'getClients' });
+      stateManager.recordAssistantToolEvent('chat-tools', {
+        phase: 'finished',
+        name: 'getClients',
+        durationMs: 18,
+      });
+      stateManager.recordAssistantToolEvent('chat-tools', {
+        phase: 'finished',
+        name: 'getAccounts',
+        durationMs: 9,
+      });
+      stateManager.resolveAssistantPlaceholder('chat-tools', 'Done.');
+
+      const resolved = stateManager.getHistory('chat-tools').find((m) => m.id === placeholder.id);
+      expect(resolved?.content).toBe('Done.');
+      expect(resolved?.toolEvents).toEqual([
+        { phase: 'finished', name: 'getClients', durationMs: 18 },
+        { phase: 'finished', name: 'getAccounts', durationMs: 9 },
+      ]);
+
+      const orphan = stateManager.addAssistantPlaceholder('chat-orphan');
+      stateManager.getState().historyByChatId['chat-orphan'] = [];
+      stateManager.recordAssistantToolEvent('chat-orphan', { phase: 'started', name: 'noop' });
+      expect(orphan.id).toBeTruthy();
+
+      const kept = stateManager.addMessageToHistory('user', 'Keep me', 'chat-remove');
+      const removed = stateManager.addMessageToHistory('user', 'Remove me', 'chat-remove');
+      stateManager.removeMessageFromHistory('chat-remove', removed.id);
+      stateManager.removeMessageFromHistory('chat-remove', 'missing-id');
+      stateManager.removeMessageFromHistory('missing-chat-key', 'missing-id');
+      expect(stateManager.getHistory('chat-remove').map((m) => m.id)).toEqual([kept.id]);
+    });
   });
 });

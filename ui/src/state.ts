@@ -1,4 +1,4 @@
-import type { AppState, ChartBlock, Message, MessageOverrides, MessageRole, PendingToolCall, RagCitation, User, Chat } from './types.js';
+import type { AppState, ChartBlock, Message, MessageOverrides, MessageRole, PendingToolCall, RagCitation, ToolStreamEvent, User, Chat } from './types.js';
 import { DRAFT_CHAT_KEY } from './constants.js';
 import { generateMessageId } from './utils.js';
 
@@ -290,6 +290,17 @@ class StateManager {
     return entry;
   }
 
+  removeMessageFromHistory(chatKey: string, messageId: string): void {
+    const history = this.state.historyByChatId[chatKey];
+    if (!history) {
+      return;
+    }
+    const index = history.findIndex((message) => message.id === messageId);
+    if (index >= 0) {
+      history.splice(index, 1);
+    }
+  }
+
   addAssistantPlaceholder(chatKey: string): Message {
     const entry = this.addMessageToHistory('assistant', '', chatKey, {
       status: 'pending',
@@ -323,6 +334,52 @@ class StateManager {
     }
 
     if (entry.status === 'pending' && content && content.length > 0) {
+      this.stopPendingAnimation(pendingId);
+    }
+  }
+
+  recordAssistantToolEvent(chatKey: string, toolEvent: ToolStreamEvent): void {
+    const pendingId = this.state.pendingAssistantByChatId[chatKey];
+    if (!pendingId) {
+      return;
+    }
+
+    const history = this.getHistory(chatKey);
+    const index = history.findIndex((message) => message.id === pendingId);
+    if (index < 0) {
+      return;
+    }
+
+    const entry = history[index];
+    if (!entry) {
+      return;
+    }
+    const existing = entry.toolEvents ? [...entry.toolEvents] : [];
+    if (toolEvent.phase === 'finished') {
+      let matchedIndex = -1;
+      for (let i = existing.length - 1; i >= 0; i -= 1) {
+        const item = existing[i];
+        if (item && item.name === toolEvent.name && item.phase === 'started') {
+          matchedIndex = i;
+          break;
+        }
+      }
+      if (matchedIndex >= 0) {
+        existing[matchedIndex] = toolEvent;
+      } else {
+        existing.push(toolEvent);
+      }
+    } else {
+      existing.push(toolEvent);
+    }
+
+    history[index] = {
+      ...entry,
+      toolEvents: existing,
+      status: entry.status === 'pending' ? 'streaming' : entry.status,
+    };
+
+    if (entry.status === 'pending') {
       this.stopPendingAnimation(pendingId);
     }
   }
