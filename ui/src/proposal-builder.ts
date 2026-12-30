@@ -56,6 +56,8 @@ const EMPTY_SELECTION = {
 export class ProposalBuilder {
   private requestSeq = 0;
   private formReady = false;
+  private confirmResetPending = false;
+  private activeAction: 'fill' | 'challenge' | 'rationale' | 'submit' | null = null;
   private state: ProposalBuilderState = {
     faId: '',
     ...EMPTY_SELECTION,
@@ -104,6 +106,10 @@ export class ProposalBuilder {
       }
       this.state = { ...this.state, isLoading: false, error: errorText(error) };
     }
+    this.sync();
+  }
+
+  public refresh(): void {
     this.sync();
   }
 
@@ -245,19 +251,6 @@ export class ProposalBuilder {
     this.sync();
   }
 
-  setAmountCurrency(amountCurrency: string): void {
-    this.state = {
-      ...this.state,
-      amountCurrency,
-      error: null,
-      createdProposal: null,
-      critique: null,
-      draftRationale: null,
-      generatedRationale: null,
-    };
-    this.sync();
-  }
-
   setNoteText(noteText: string): void {
     this.state = { ...this.state, noteText, error: null };
     this.sync();
@@ -282,6 +275,7 @@ export class ProposalBuilder {
     }
 
     const seq = ++this.requestSeq;
+    this.activeAction = 'fill';
     this.state = {
       ...this.state,
       isLoading: true,
@@ -298,10 +292,15 @@ export class ProposalBuilder {
         return;
       }
       await this.applyDraft(draft, seq);
+      if (seq === this.requestSeq) {
+        this.activeAction = null;
+        this.sync();
+      }
     } catch (error) {
       if (seq !== this.requestSeq) {
         return;
       }
+      this.activeAction = null;
       this.state = { ...this.state, isLoading: false, error: errorText(error) };
       this.sync();
     }
@@ -320,6 +319,7 @@ export class ProposalBuilder {
     }
 
     const seq = ++this.requestSeq;
+    this.activeAction = 'challenge';
     this.state = { ...this.state, isLoading: true, error: null };
     this.sync();
 
@@ -328,11 +328,13 @@ export class ProposalBuilder {
       if (seq !== this.requestSeq) {
         return;
       }
+      this.activeAction = null;
       this.state = { ...this.state, critique, isLoading: false, error: null };
     } catch (error) {
       if (seq !== this.requestSeq) {
         return;
       }
+      this.activeAction = null;
       this.state = { ...this.state, isLoading: false, error: errorText(error) };
     }
     this.sync();
@@ -351,6 +353,7 @@ export class ProposalBuilder {
     }
 
     const seq = ++this.requestSeq;
+    this.activeAction = 'rationale';
     this.state = { ...this.state, isLoading: true, error: null };
     this.sync();
 
@@ -359,6 +362,7 @@ export class ProposalBuilder {
       if (seq !== this.requestSeq) {
         return;
       }
+      this.activeAction = null;
       this.state = {
         ...this.state,
         generatedRationale,
@@ -370,9 +374,47 @@ export class ProposalBuilder {
       if (seq !== this.requestSeq) {
         return;
       }
+      this.activeAction = null;
       this.state = { ...this.state, isLoading: false, error: errorText(error) };
     }
     this.sync();
+  }
+
+  public resetForm(): void {
+    this.requestSeq += 1;
+    this.confirmResetPending = false;
+    this.activeAction = null;
+    this.state = {
+      faId: '',
+      ...EMPTY_SELECTION,
+      amountCurrency: 'USD',
+      amountText: '',
+      noteText: '',
+      isLoading: false,
+    };
+    this.sync();
+  }
+
+  private handleResetClick(): void {
+    if (!this.isFormDirty() || this.confirmResetPending) {
+      this.resetForm();
+      return;
+    }
+    this.confirmResetPending = true;
+    this.sync();
+  }
+
+  private isFormDirty(): boolean {
+    return Boolean(
+      this.state.faId.trim() ||
+      this.state.noteText.trim() ||
+      this.state.amountText.trim() ||
+      this.state.client ||
+      this.state.critique ||
+      this.state.draftRationale ||
+      this.state.generatedRationale ||
+      this.state.createdProposal
+    );
   }
 
   async submit(): Promise<void> {
@@ -384,10 +426,16 @@ export class ProposalBuilder {
     if (error) {
       this.state = { ...this.state, error };
       this.sync();
+      const errorEl = this.root.querySelector<HTMLElement>('#proposalError');
+      if (errorEl && typeof errorEl.scrollIntoView === 'function') {
+        errorEl.scrollIntoView({ block: 'nearest' });
+      }
+      this.focusFirstInvalidField();
       return;
     }
 
     const seq = ++this.requestSeq;
+    this.activeAction = 'submit';
     this.state = { ...this.state, isLoading: true, error: null };
     this.sync();
 
@@ -396,11 +444,13 @@ export class ProposalBuilder {
       if (seq !== this.requestSeq) {
         return;
       }
+      this.activeAction = null;
       this.state = { ...this.state, createdProposal, isLoading: false };
     } catch (submitError) {
       if (seq !== this.requestSeq) {
         return;
       }
+      this.activeAction = null;
       this.state = { ...this.state, isLoading: false, error: errorText(submitError) };
     }
     this.sync();
@@ -422,9 +472,6 @@ export class ProposalBuilder {
     if (!this.state.model || this.state.model.securities.length === 0) {
       return 'Select a model.';
     }
-    if (!this.state.amountCurrency.trim()) {
-      return 'Enter a currency.';
-    }
     const amount = this.amountNumber();
     if (amount === null || amount <= 0) {
       return 'Enter an amount greater than zero.';
@@ -432,8 +479,31 @@ export class ProposalBuilder {
     return null;
   }
 
+  private focusFirstInvalidField(): void {
+    let selector = '#proposalAmount';
+    if (this.state.faId.trim().length !== 4) {
+      selector = '#proposalFaId';
+    } else if (!this.state.client) {
+      selector = '#proposalClient';
+    } else if (this.selectedOpenAccounts().length === 0) {
+      selector = 'input[name="proposalAccount"]';
+    } else if (!this.state.risk) {
+      selector = '#proposalRisk';
+    } else if (!this.state.model || this.state.model.securities.length === 0) {
+      selector = '#proposalModel';
+    }
+    const target = this.root.querySelector<HTMLElement>(selector);
+    if (target) {
+      target.setAttribute('aria-invalid', 'true');
+      target.setAttribute('aria-describedby', 'proposalError');
+      if (typeof target.focus === 'function') {
+        target.focus();
+      }
+    }
+  }
+
   private amountNumber(): number | null {
-    const text = this.state.amountText.trim();
+    const text = stripAmountFormatting(this.state.amountText).trim();
     if (!text) {
       return null;
     }
@@ -468,7 +538,7 @@ export class ProposalBuilder {
         cusip: security.cusip,
         isin: security.isin,
       })),
-      amount: { currency: this.state.amountCurrency.trim(), value: amount },
+      amount: { currency: 'USD', value: amount },
     };
   }
 
@@ -481,7 +551,7 @@ export class ProposalBuilder {
       riskId: this.state.risk?.id ?? null,
       riskName: this.state.risk?.name ?? null,
       modelId: this.state.model?.id ?? null,
-      currency: this.state.amountCurrency.trim() || null,
+      currency: 'USD',
       amount: this.amountNumber(),
       note: this.state.noteText.trim() || null,
     };
@@ -490,7 +560,6 @@ export class ProposalBuilder {
   private async applyDraft(draft: ProposalDraftResponse, seq: number): Promise<void> {
     const draftedFaId = (draft.faId ?? '').trim();
     const faId = draftedFaId || this.state.faId.trim();
-    const currency = ((draft.currency ?? this.state.amountCurrency).trim() || 'USD').toUpperCase();
     const amountText = draft.amount != null && Number.isFinite(draft.amount)
       ? String(draft.amount)
       : this.state.amountText;
@@ -499,7 +568,7 @@ export class ProposalBuilder {
       ...this.state,
       ...EMPTY_SELECTION,
       faId,
-      amountCurrency: currency,
+      amountCurrency: 'USD',
       amountText,
       noteText: this.state.noteText,
       draftRationale: draft.rationale?.trim() || null,
@@ -574,47 +643,70 @@ export class ProposalBuilder {
 
   private renderShell(): void {
     this.root.innerHTML = `
-      <h2>Proposal builder</h2>
-      <p class="proposal-panel__hint">Create a proposal with this form. Chat stays open for questions.</p>
-      <div class="proposal-form__ai">
-        <label for="proposalNote">AI note</label>
-        <textarea id="proposalNote" name="note" maxlength="2000" placeholder="Draft $50k moderate proposal for FA01 Client One"></textarea>
-        <div class="proposal-form__ai-actions">
-          <button id="proposalFillAi" class="button" type="button">Fill form with AI</button>
-          <button id="proposalChallenge" class="button" type="button">Challenge this proposal</button>
-          <button id="proposalRationaleBtn" class="button" type="button">Generate rationale</button>
-        </div>
-        <p id="proposalRationale" class="proposal-form__rationale"></p>
-        <div id="proposalCritique" class="proposal-form__critique"></div>
+      <div class="proposal-panel__header">
+        <h2>Proposal builder</h2>
+        <button id="proposalDrawerClose" class="button button--secondary proposal-drawer-close" type="button" aria-label="Close proposal builder">Close</button>
       </div>
+      <p class="proposal-panel__hint">Create a proposal with this form. Chat stays open for questions.</p>
+      <p id="proposalStatus" class="proposal-form__status" role="status" aria-live="polite" hidden></p>
+      <section class="proposal-section" aria-labelledby="proposalAiSectionTitle">
+        <h3 id="proposalAiSectionTitle" class="proposal-section__title">AI Quick Draft</h3>
+        <div class="proposal-form__ai">
+          <label for="proposalNote">AI note</label>
+          <textarea id="proposalNote" name="note" maxlength="2000" placeholder="Draft $50k moderate proposal for FA01 Client One"></textarea>
+          <div class="proposal-form__ai-actions">
+            <button id="proposalFillAi" class="button button--secondary" type="button">Fill form with AI</button>
+          </div>
+          <p id="proposalAiHint" class="proposal-form__empty" hidden>Select an advisor in the sidebar to enable AI helpers.</p>
+        </div>
+      </section>
       <form id="proposalForm" class="proposal-form" novalidate>
-        <label for="proposalFaId">FA ID</label>
-        <input id="proposalFaId" name="faId" type="text" maxlength="4" autocomplete="off" />
+        <section class="proposal-section" aria-labelledby="proposalDetailsSectionTitle">
+          <h3 id="proposalDetailsSectionTitle" class="proposal-section__title">Proposal Details</h3>
+          <label for="proposalFaId">FA ID</label>
+          <input id="proposalFaId" name="faId" type="text" maxlength="4" autocomplete="off" list="proposalFaIdList" placeholder="e.g. FA01" />
+          <datalist id="proposalFaIdList">
+            <option value="FA01"></option>
+            <option value="FA02"></option>
+          </datalist>
 
-        <label for="proposalClient">Client</label>
-        <select id="proposalClient" name="client"></select>
+          <label for="proposalClient">Client</label>
+          <select id="proposalClient" name="client"></select>
 
-        <fieldset class="proposal-form__accounts">
-          <legend>Accounts</legend>
-          <div id="proposalAccounts"></div>
-        </fieldset>
+          <fieldset class="proposal-form__accounts">
+            <legend>Accounts</legend>
+            <div id="proposalAccounts"></div>
+          </fieldset>
 
-        <label for="proposalRisk">Risk</label>
-        <select id="proposalRisk" name="risk"></select>
+          <label for="proposalRisk">Risk</label>
+          <select id="proposalRisk" name="risk"></select>
 
-        <label for="proposalModel">Model</label>
-        <select id="proposalModel" name="model"></select>
+          <label for="proposalModel">Model</label>
+          <select id="proposalModel" name="model"></select>
 
-        <label for="proposalCurrency">Currency</label>
-        <input id="proposalCurrency" name="currency" type="text" maxlength="3" />
+          <label for="proposalAmount">Amount (USD)</label>
+          <input id="proposalAmount" name="amount" type="text" inputmode="decimal" autocomplete="off" placeholder="$0.00" />
+        </section>
 
-        <label for="proposalAmount">Amount</label>
-        <input id="proposalAmount" name="amount" type="number" min="0" step="0.01" />
+        <section class="proposal-section" aria-labelledby="proposalReviewSectionTitle">
+          <h3 id="proposalReviewSectionTitle" class="proposal-section__title">Review &amp; Submit</h3>
+          <div class="proposal-form__review">
+            <div class="proposal-form__ai-actions">
+              <button id="proposalChallenge" class="button button--secondary" type="button">Challenge this proposal</button>
+              <button id="proposalRationaleBtn" class="button button--secondary" type="button">Generate rationale</button>
+            </div>
+            <div id="proposalCritique" class="proposal-form__critique"></div>
+            <div id="proposalRationale" class="proposal-form__rationale"></div>
+          </div>
 
-        <p id="proposalError" class="proposal-form__error" role="alert"></p>
-        <p id="proposalResult" class="proposal-form__result"></p>
+          <p id="proposalError" class="proposal-form__error" role="alert"></p>
+          <p id="proposalResult" class="proposal-form__result" role="status" aria-live="polite"></p>
 
-        <button id="proposalSubmit" class="button button--primary" type="submit">Create proposal</button>
+          <div class="proposal-form__actions">
+            <button id="proposalSubmit" class="button button--primary" type="submit">Create proposal</button>
+            <button id="proposalReset" class="button button--secondary" type="button">Reset</button>
+          </div>
+        </section>
       </form>
     `;
 
@@ -638,6 +730,9 @@ export class ProposalBuilder {
     this.root.querySelector('#proposalRationaleBtn')?.addEventListener('click', () => {
       void this.generateRationale();
     });
+    this.root.querySelector('#proposalReset')?.addEventListener('click', () => {
+      this.handleResetClick();
+    });
     this.formReady = true;
   }
 
@@ -646,6 +741,7 @@ export class ProposalBuilder {
     if (!(target instanceof HTMLElement)) {
       return;
     }
+    this.confirmResetPending = false;
 
     if (target.id === 'proposalNote' && target instanceof HTMLTextAreaElement && event.type === 'input') {
       this.setNoteText(target.value);
@@ -667,12 +763,21 @@ export class ProposalBuilder {
       this.selectModel(target.value);
       return;
     }
-    if (target.id === 'proposalCurrency' && target instanceof HTMLInputElement && event.type === 'input') {
-      this.setAmountCurrency(target.value);
-      return;
-    }
     if (target.id === 'proposalAmount' && target instanceof HTMLInputElement && event.type === 'input') {
-      this.setAmountText(target.value);
+      const selectionStart = target.selectionStart;
+      const digitsBeforeCaret =
+        selectionStart === null
+          ? null
+          : target.value.slice(0, selectionStart).replace(/[^0-9.]/g, '').length;
+      const formatted = formatUsdAmount(target.value);
+      if (target.value !== formatted) {
+        target.value = formatted;
+        if (digitsBeforeCaret !== null && typeof target.setSelectionRange === 'function') {
+          const nextCaret = caretOffsetForDigitCount(formatted, digitsBeforeCaret);
+          target.setSelectionRange(nextCaret, nextCaret);
+        }
+      }
+      this.setAmountText(stripAmountFormatting(formatted));
       return;
     }
     if (target instanceof HTMLInputElement && target.name === 'proposalAccount' && event.type === 'change') {
@@ -712,63 +817,118 @@ export class ProposalBuilder {
 
     const accounts = this.requiredElement('#proposalAccounts');
     accounts.innerHTML = '';
-    const selected = new Set(this.state.selectedAccountIds);
-    this.state.accounts.forEach((account) => {
-      const label = document.createElement('label');
-      label.className = 'proposal-form__account';
-      const box = document.createElement('input');
-      box.type = 'checkbox';
-      box.name = 'proposalAccount';
-      box.value = account.id;
-      box.checked = isOpenAccount(account) && selected.has(account.id);
-      box.disabled = !isOpenAccount(account) || this.state.isLoading;
-      label.appendChild(box);
-      label.append(` ${account.id} (${account.status})`);
-      accounts.appendChild(label);
-    });
-
-    const currency = this.requiredInput('#proposalCurrency');
-    if (document.activeElement !== currency) {
-      currency.value = this.state.amountCurrency;
+    if (this.state.accounts.length === 0) {
+      const emptyAccounts = document.createElement('p');
+      emptyAccounts.className = 'proposal-form__empty';
+      emptyAccounts.textContent = 'Select a client to load accounts.';
+      accounts.appendChild(emptyAccounts);
+    } else {
+      const selected = new Set(this.state.selectedAccountIds);
+      this.state.accounts.forEach((account) => {
+        const label = document.createElement('label');
+        label.className = 'proposal-form__account';
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.name = 'proposalAccount';
+        box.value = account.id;
+        box.checked = isOpenAccount(account) && selected.has(account.id);
+        box.disabled = !isOpenAccount(account) || this.state.isLoading;
+        label.appendChild(box);
+        label.append(` ${account.id} (${account.status})`);
+        accounts.appendChild(label);
+      });
     }
+
     const amount = this.requiredInput('#proposalAmount');
     if (document.activeElement !== amount) {
-      amount.value = this.state.amountText;
+      amount.value = formatUsdAmount(this.state.amountText);
     }
 
     const error = this.requiredElement('#proposalError');
     error.textContent = this.state.error ?? '';
+    if (!this.state.error) {
+      this.root.querySelectorAll('[aria-invalid="true"]').forEach((field) => {
+        field.removeAttribute('aria-invalid');
+        field.removeAttribute('aria-describedby');
+      });
+    }
     const result = this.requiredElement('#proposalResult');
     const created = this.state.createdProposal;
     result.textContent = created ? `Proposal ${created.id} is ${created.status}.` : '';
 
-    const rationale = this.root.querySelector('#proposalRationale');
+    const rationale = this.root.querySelector<HTMLElement>('#proposalRationale');
     if (rationale) {
-      rationale.textContent = formatGeneratedRationale(
-        this.state.draftRationale,
-        this.state.generatedRationale
-      );
+      renderRationale(rationale, this.state.draftRationale, this.state.generatedRationale);
     }
-    const critique = this.root.querySelector('#proposalCritique');
+    const critique = this.root.querySelector<HTMLElement>('#proposalCritique');
     if (critique) {
-      critique.textContent = formatCritique(this.state.critique);
+      renderCritique(critique, this.state.critique);
     }
+
+    this.root.setAttribute('aria-busy', String(this.state.isLoading));
+    const status = this.root.querySelector<HTMLElement>('#proposalStatus');
+    if (status) {
+      const faTrimmed = this.state.faId.trim();
+      if (this.state.isLoading) {
+        status.hidden = false;
+        status.innerHTML = '<span class="spinner" aria-hidden="true"></span><span>Working…</span>';
+      } else if (faTrimmed.length === 4 && !this.state.error && this.state.clients.length === 0) {
+        status.hidden = false;
+        status.textContent = `No clients found for FA ID "${faTrimmed}".`;
+      } else {
+        status.hidden = true;
+        status.textContent = '';
+      }
+    }
+
+    const hasUser = Boolean(this.options.getUserId());
+    const hasNote = Boolean(this.state.noteText.trim());
+    const hasProposalContext = Boolean(
+      this.state.client || this.state.model || this.state.amountText.trim() || hasNote
+    );
 
     const submit = this.root.querySelector<HTMLButtonElement>('#proposalSubmit');
     if (submit) {
       submit.disabled = this.state.isLoading;
+      submit.textContent = this.state.isLoading && this.activeAction === 'submit'
+        ? 'Creating…'
+        : 'Create proposal';
+    }
+    const resetBtn = this.root.querySelector<HTMLButtonElement>('#proposalReset');
+    if (resetBtn) {
+      resetBtn.disabled = this.state.isLoading;
+      if (this.confirmResetPending) {
+        resetBtn.textContent = 'Confirm reset?';
+        resetBtn.setAttribute('aria-label', 'Click again to confirm resetting the proposal form');
+      } else {
+        resetBtn.textContent = 'Reset';
+        resetBtn.removeAttribute('aria-label');
+      }
+    }
+    const aiHint = this.root.querySelector<HTMLElement>('#proposalAiHint');
+    if (aiHint) {
+      aiHint.hidden = hasUser;
     }
     const fillAi = this.root.querySelector<HTMLButtonElement>('#proposalFillAi');
     if (fillAi) {
-      fillAi.disabled = this.state.isLoading;
+      fillAi.disabled = this.state.isLoading || !hasUser || !hasNote;
+      fillAi.textContent = this.state.isLoading && this.activeAction === 'fill'
+        ? 'Filling…'
+        : 'Fill form with AI';
     }
     const challenge = this.root.querySelector<HTMLButtonElement>('#proposalChallenge');
     if (challenge) {
-      challenge.disabled = this.state.isLoading;
+      challenge.disabled = this.state.isLoading || !hasUser || !hasProposalContext;
+      challenge.textContent = this.state.isLoading && this.activeAction === 'challenge'
+        ? 'Challenging…'
+        : 'Challenge this proposal';
     }
     const rationaleBtn = this.root.querySelector<HTMLButtonElement>('#proposalRationaleBtn');
     if (rationaleBtn) {
-      rationaleBtn.disabled = this.state.isLoading;
+      rationaleBtn.disabled = this.state.isLoading || !hasUser || !hasProposalContext;
+      rationaleBtn.textContent = this.state.isLoading && this.activeAction === 'rationale'
+        ? 'Generating…'
+        : 'Generate rationale';
     }
     if (note) {
       note.disabled = this.state.isLoading;
@@ -908,39 +1068,149 @@ function matchModel(
   return models.find((model) => model.id === id) ?? null;
 }
 
-function formatCritique(critique: ProposalCritiqueResponse | null): string {
+function renderCritique(
+  container: HTMLElement,
+  critique: ProposalCritiqueResponse | null
+): void {
+  container.replaceChildren();
   if (!critique) {
-    return '';
+    return;
   }
-  const sections: string[] = [];
-  const strengths = critique.strengths?.filter(Boolean) ?? [];
-  const risks = critique.risks?.filter(Boolean) ?? [];
-  const questions = critique.clientQuestions?.filter(Boolean) ?? [];
-  if (strengths.length) {
-    sections.push(`Strengths:\n- ${strengths.join('\n- ')}`);
-  }
-  if (risks.length) {
-    sections.push(`Risks:\n- ${risks.join('\n- ')}`);
-  }
-  if (questions.length) {
-    sections.push(`Client questions:\n- ${questions.join('\n- ')}`);
-  }
-  return sections.join('\n\n');
+
+  const groups: ReadonlyArray<{ title: string; items: readonly string[] }> = [
+    { title: 'Strengths', items: critique.strengths?.filter(Boolean) ?? [] },
+    { title: 'Risks', items: critique.risks?.filter(Boolean) ?? [] },
+    { title: 'Client questions', items: critique.clientQuestions?.filter(Boolean) ?? [] },
+  ];
+
+  groups.forEach((group) => {
+    if (!group.items.length) {
+      return;
+    }
+    const section = document.createElement('div');
+    section.className = 'proposal-review-group';
+
+    const heading = document.createElement('h4');
+    heading.className = 'proposal-review-group__title';
+    heading.textContent = group.title;
+    section.appendChild(heading);
+
+    const list = document.createElement('ul');
+    list.className = 'proposal-review-group__list';
+    group.items.forEach((item) => {
+      const li = document.createElement('li');
+      li.textContent = item;
+      list.appendChild(li);
+    });
+    section.appendChild(list);
+    container.appendChild(section);
+  });
 }
 
-function formatGeneratedRationale(
+function renderRationale(
+  container: HTMLElement,
   draftRationale: string | null,
   generated: ProposalRationaleResponse | null
-): string {
+): void {
+  container.replaceChildren();
+
   if (generated?.rationale) {
-    const parts = [generated.rationale, `Evaluation: ${generated.evaluationStatus}`];
+    const body = document.createElement('p');
+    body.className = 'proposal-rationale__body';
+    body.textContent = generated.rationale;
+    container.appendChild(body);
+
+    const meta = document.createElement('div');
+    meta.className = 'proposal-rationale__meta';
+
+    const statusBadge = document.createElement('span');
+    const isPass = generated.evaluationStatus.trim().toUpperCase() === 'PASS';
+    statusBadge.className = isPass
+      ? 'proposal-badge proposal-badge--pass'
+      : 'proposal-badge proposal-badge--warn';
+    statusBadge.textContent = `Evaluation: ${generated.evaluationStatus}`;
+    meta.appendChild(statusBadge);
+
     if (generated.revised) {
-      parts.push('(revised once)');
+      const revisedBadge = document.createElement('span');
+      revisedBadge.className = 'proposal-badge proposal-badge--neutral';
+      revisedBadge.textContent = 'Revised once';
+      meta.appendChild(revisedBadge);
     }
+
+    meta.appendChild(createCopyButton(generated.rationale, 'Copy rationale'));
+    container.appendChild(meta);
+
     if (generated.feedback) {
-      parts.push(`Feedback: ${generated.feedback}`);
+      const feedback = document.createElement('p');
+      feedback.className = 'proposal-rationale__feedback';
+      feedback.textContent = `Feedback: ${generated.feedback}`;
+      container.appendChild(feedback);
     }
-    return parts.join('\n');
+    return;
   }
-  return draftRationale ?? '';
+
+  if (draftRationale) {
+    const body = document.createElement('p');
+    body.className = 'proposal-rationale__body';
+    body.textContent = draftRationale;
+    container.appendChild(body);
+
+    const meta = document.createElement('div');
+    meta.className = 'proposal-rationale__meta';
+    meta.appendChild(createCopyButton(draftRationale, 'Copy rationale'));
+    container.appendChild(meta);
+  }
+}
+
+function createCopyButton(text: string, ariaLabel: string): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'button button--secondary proposal-copy-btn';
+  button.textContent = 'Copy';
+  button.setAttribute('aria-label', ariaLabel);
+  button.addEventListener('click', () => {
+    void navigator.clipboard?.writeText(text);
+    button.textContent = 'Copied';
+    window.setTimeout(() => {
+      button.textContent = 'Copy';
+    }, 1500);
+  });
+  return button;
+}
+
+export function stripAmountFormatting(raw: string): string {
+  return raw.replace(/[$'\s]/g, '');
+}
+
+export function formatUsdAmount(raw: string): string {
+  const cleaned = raw.replace(/[^0-9.]/g, '');
+  if (!cleaned) {
+    return '';
+  }
+
+  const dotIndex = cleaned.indexOf('.');
+  const hasDot = dotIndex >= 0;
+  const rawInt = hasDot ? cleaned.slice(0, dotIndex) : cleaned;
+  const rawDec = hasDot ? cleaned.slice(dotIndex + 1).replace(/\./g, '') : '';
+
+  const normalizedInt = rawInt.replace(/^0+(?=\d)/, '') || '0';
+  const groupedInt = normalizedInt.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return hasDot ? `$${groupedInt}.${rawDec}` : `$${groupedInt}`;
+}
+
+function caretOffsetForDigitCount(formatted: string, digitCount: number): number {
+  if (digitCount <= 0) {
+    return formatted.startsWith('$') ? 1 : 0;
+  }
+  let seen = 0;
+  for (let i = 0; i < formatted.length; i += 1) {
+    if (/[0-9.]/.test(formatted[i] ?? '')) {
+      seen += 1;
+      if (seen >= digitCount) {
+        return i + 1;
+      }
+    }
+  }
+  return formatted.length;
 }

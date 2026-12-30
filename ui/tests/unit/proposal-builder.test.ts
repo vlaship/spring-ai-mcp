@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ProposalBuilder } from '../../src/proposal-builder.js';
+import { ProposalBuilder, formatUsdAmount, stripAmountFormatting } from '../../src/proposal-builder.js';
 import { critiqueProposal, draftProposal, generateProposalRationale } from '../../src/api.js';
 import { createProposal, fetchAccounts, fetchClients, fetchModels, fetchRisks } from '../../src/mcp-api.js';
 
@@ -212,11 +212,6 @@ describe('ProposalBuilder', () => {
     mockFetchModels.mockResolvedValue([model]);
     await builder.selectRisk('r1');
     builder.selectModel('m1');
-    builder.setAmountCurrency('   ');
-    await builder.submit();
-    expect(builder.getState().error).toBe('Enter a currency.');
-
-    builder.setAmountCurrency('USD');
     builder.setAmountText('0');
     await builder.submit();
     expect(builder.getState().error).toBe('Enter an amount greater than zero.');
@@ -341,9 +336,7 @@ describe('ProposalBuilder', () => {
     modelSelect.value = 'm1';
     modelSelect.dispatchEvent(new Event('change', { bubbles: true }));
 
-    const currency = root.querySelector<HTMLInputElement>('#proposalCurrency')!;
-    currency.value = 'EUR';
-    currency.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(root.querySelector('#proposalCurrency')).toBeNull();
     const amount = root.querySelector<HTMLInputElement>('#proposalAmount')!;
     amount.value = '25';
     amount.dispatchEvent(new Event('input', { bubbles: true }));
@@ -351,7 +344,7 @@ describe('ProposalBuilder', () => {
     root.querySelector<HTMLFormElement>('#proposalForm')!
       .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     await vi.waitFor(() => expect(builder.getState().createdProposal?.id).toBe('p2'));
-    expect(mockCreateProposal.mock.calls[0]![0].amount).toEqual({ currency: 'EUR', value: 25 });
+    expect(mockCreateProposal.mock.calls[0]![0].amount).toEqual({ currency: 'USD', value: 25 });
   });
 
   it('fills the form from an AI draft without submitting a proposal', async () => {
@@ -383,6 +376,7 @@ describe('ProposalBuilder', () => {
     expect(builder.getState().risk).toEqual(risk);
     expect(builder.getState().model).toEqual(model);
     expect(builder.getState().amountText).toBe('50000');
+    expect(root.querySelector<HTMLInputElement>('#proposalAmount')?.value).toBe('$50 000');
     expect(builder.getState().draftRationale).toBe('Matches the note.');
   });
 
@@ -464,8 +458,10 @@ describe('ProposalBuilder', () => {
     const rationaleText = root.querySelector('#proposalRationale')?.textContent ?? '';
     expect(rationaleText).toContain('Revised moderate rationale.');
     expect(rationaleText).toContain('Evaluation: PASS');
-    expect(rationaleText).toContain('(revised once)');
+    expect(rationaleText).toContain('Revised once');
     expect(rationaleText).toContain('Feedback: Tighten liquidity language.');
+    expect(root.querySelectorAll('.proposal-section')).toHaveLength(3);
+    expect(root.querySelector('.proposal-badge--pass')).not.toBeNull();
   });
 
   it('requires an advisor before generating a rationale', async () => {
@@ -570,5 +566,113 @@ describe('ProposalBuilder', () => {
     await second;
 
     expect(mockDraftProposal).toHaveBeenCalledTimes(1);
+  });
+
+  it('always uses USD currency and requires two-step Reset when dirty', () => {
+    expect(builder.getState().amountCurrency).toBe('USD');
+    expect(root.querySelector('#proposalCurrency')).toBeNull();
+
+    builder.setNoteText('Keep my draft');
+    const resetBtn = root.querySelector<HTMLButtonElement>('#proposalReset')!;
+    expect(resetBtn.textContent).toBe('Reset');
+
+    resetBtn.click();
+    expect(builder.getState().noteText).toBe('Keep my draft');
+    expect(resetBtn.textContent).toBe('Confirm reset?');
+
+    resetBtn.click();
+    expect(builder.getState().noteText).toBe('');
+    expect(resetBtn.textContent).toBe('Reset');
+  });
+
+  it('formats USD amounts with space grouping and submits a clean numeric value', async () => {
+    expect(formatUsdAmount('')).toBe('');
+    expect(formatUsdAmount('456325345')).toBe('$456 325 345');
+    expect(formatUsdAmount('1123456.123')).toBe('$1 123 456.123');
+    expect(formatUsdAmount('50000.')).toBe('$50 000.');
+    expect(formatUsdAmount('.5')).toBe('$0.5');
+    expect(formatUsdAmount('abc12.3.4xyz')).toBe('$12.34');
+    expect(stripAmountFormatting('$1 123 456.123')).toBe('1123456.123');
+
+    mockFetchClients.mockResolvedValue([client]);
+    mockFetchAccounts.mockResolvedValue([openAccount]);
+    mockFetchRisks.mockResolvedValue([risk]);
+    mockFetchModels.mockResolvedValue([model]);
+    mockCreateProposal.mockResolvedValue({
+      id: 'p-fmt',
+      status: 'CREATED',
+      client,
+      accounts: [openAccount],
+      risk,
+      securities: model.securities,
+      amount: { currency: 'USD', value: 1123456.123 },
+    });
+
+    await builder.setFaId('FA01');
+    await builder.selectClient('c1');
+    await builder.selectRisk('r1');
+    builder.selectModel('m1');
+
+    const amount = root.querySelector<HTMLInputElement>('#proposalAmount')!;
+    amount.value = '1123456.123';
+    amount.setSelectionRange(11, 11);
+    amount.dispatchEvent(new Event('input', { bubbles: true }));
+
+    expect(amount.value).toBe('$1 123 456.123');
+    expect(builder.getState().amountText).toBe('1123456.123');
+
+    root.querySelector<HTMLFormElement>('#proposalForm')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(builder.getState().createdProposal?.id).toBe('p-fmt'));
+    expect(mockCreateProposal.mock.calls[0]![0].amount).toEqual({ currency: 'USD', value: 1123456.123 });
+  });
+
+  it('shows local busy labels on active builder buttons and copies generated rationale', async () => {
+    const fillGate = deferred<Awaited<ReturnType<typeof draftProposal>>>();
+    mockDraftProposal.mockImplementationOnce(() => fillGate.promise);
+    builder.setNoteText('Draft note');
+    const fillPromise = builder.fillFromNote();
+    expect(root.querySelector('#proposalFillAi')?.textContent).toBe('Filling…');
+    fillGate.resolve({
+      faId: null,
+      clientId: null,
+      clientName: null,
+      accountIds: null,
+      riskId: null,
+      riskName: null,
+      modelId: null,
+      currency: null,
+      amount: null,
+      rationale: null,
+    });
+    await fillPromise;
+    expect(root.querySelector('#proposalFillAi')?.textContent).toBe('Fill form with AI');
+
+    const challengeGate = deferred<Awaited<ReturnType<typeof critiqueProposal>>>();
+    mockCritiqueProposal.mockImplementationOnce(() => challengeGate.promise);
+    const challengePromise = builder.challengeProposal();
+    expect(root.querySelector('#proposalChallenge')?.textContent).toBe('Challenging…');
+    challengeGate.resolve({ strengths: ['Balanced'], risks: [], clientQuestions: [] });
+    await challengePromise;
+    expect(root.querySelector('#proposalChallenge')?.textContent).toBe('Challenge this proposal');
+
+    const rationaleGate = deferred<Awaited<ReturnType<typeof generateProposalRationale>>>();
+    mockGenerateProposalRationale.mockImplementationOnce(() => rationaleGate.promise);
+    const rationalePromise = builder.generateRationale();
+    expect(root.querySelector('#proposalRationaleBtn')?.textContent).toBe('Generating…');
+    rationaleGate.resolve({
+      rationale: 'Aligned with client moderate profile.',
+      evaluationStatus: 'PASS',
+      feedback: null,
+      revised: false,
+    });
+    await rationalePromise;
+    expect(root.querySelector('#proposalRationaleBtn')?.textContent).toBe('Generate rationale');
+
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    const copyBtn = root.querySelector<HTMLButtonElement>('.proposal-copy-btn')!;
+    copyBtn.click();
+    expect(writeText).toHaveBeenCalledWith('Aligned with client moderate profile.');
+    expect(copyBtn.textContent).toBe('Copied');
   });
 });

@@ -1,4 +1,4 @@
-import type { Message, PendingToolCall, ToolCallDecisionInput, ToolStreamEvent } from './types.js';
+import type { Message, PendingToolCall, ToolCallDecisionInput } from './types.js';
 import {
   ApiError,
   fetchUsers,
@@ -81,7 +81,7 @@ export class ChatService {
     const historyKey = stateManager.getActiveHistoryKey();
     const displayQuestion = formatUserMessageWithFiles(question, files);
     
-    stateManager.addMessageToHistory('user', displayQuestion, historyKey);
+    const userMessage = stateManager.addMessageToHistory('user', displayQuestion, historyKey);
     
     stateManager.addAssistantPlaceholder(historyKey);
     stateManager.clearSuggestions(historyKey);
@@ -119,9 +119,8 @@ export class ChatService {
         }
 
         if (event.toolEvent) {
-          const statusText = formatToolProgress(event.toolEvent, aggregatedAnswer);
-          stateManager.updateAssistantPlaceholderContent(currentHistoryKey, statusText);
-          onDelta?.(statusText);
+          stateManager.recordAssistantToolEvent(currentHistoryKey, event.toolEvent);
+          onDelta?.(aggregatedAnswer);
         }
 
         if (typeof delta === 'string' && delta.length > 0) {
@@ -170,6 +169,7 @@ export class ChatService {
 
       console.error('Stream error:', error);
       stateManager.clearAssistantPlaceholder(currentHistoryKey);
+      stateManager.removeMessageFromHistory(currentHistoryKey, userMessage.id);
       
       const errorMessage = error instanceof ApiError 
         ? error.message 
@@ -315,16 +315,6 @@ function toToolCallDecision(
     return { key: call.key, allow };
   }
   return { key: call.key, allow, message };
-}
-
-function formatToolProgress(toolEvent: ToolStreamEvent, aggregatedAnswer: string): string {
-  const prefix = aggregatedAnswer.trim().length > 0 ? `${aggregatedAnswer}\n\n` : '';
-  if (toolEvent.phase === 'finished') {
-    const duration =
-      typeof toolEvent.durationMs === 'number' ? ` (${toolEvent.durationMs} ms)` : '';
-    return `${prefix}Finished \`${toolEvent.name}\`${duration}`;
-  }
-  return `${prefix}Calling \`${toolEvent.name}\`…`;
 }
 
 function formatUserMessageWithFiles(question: string, files: readonly File[]): string {

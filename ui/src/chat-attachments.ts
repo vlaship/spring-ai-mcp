@@ -48,6 +48,39 @@ export function filterAcceptedAttachments(
   return result;
 }
 
+export function describeRejectedAttachments(
+  existing: readonly File[],
+  incoming: readonly File[],
+  max: number = MAX_CHAT_ATTACHMENTS
+): string | null {
+  let count = existing.length;
+  let unsupported = 0;
+  let overflow = 0;
+
+  for (const file of incoming) {
+    if (!resolveAttachmentMime(file)) {
+      unsupported += 1;
+      continue;
+    }
+    if (count >= max) {
+      overflow += 1;
+      continue;
+    }
+    count += 1;
+  }
+
+  if (unsupported > 0 && overflow > 0) {
+    return `Some files were skipped. Only PNG, JPEG, WebP, or PDF files are supported (max ${max}).`;
+  }
+  if (unsupported > 0) {
+    return 'Only PNG, JPEG, WebP, or PDF files can be attached.';
+  }
+  if (overflow > 0) {
+    return `You can attach up to ${max} files per message.`;
+  }
+  return null;
+}
+
 export function renderAttachmentChips(
   host: HTMLElement | null,
   files: readonly { readonly name: string }[],

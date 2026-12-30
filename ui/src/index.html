@@ -2,24 +2,24 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Finance Proposal Assistant</title>
     <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+<a class="skip-link" href="#chatPanelTitle">Skip to chat</a>
 <div class="app-shell">
     <aside class="sidebar">
         <header class="sidebar__brand">
             <div class="sidebar__brand-text">
-                <p class="sidebar__eyebrow">Finance Advisor</p>
-                <h1>AI Proposal Assistant</h1>
+                <p class="sidebar__eyebrow">Advisory Desk</p>
+                <h1>Finance Proposal Assistant</h1>
             </div>
             <button
                     id="themeToggle"
                     class="theme-toggle"
                     type="button"
-                    aria-pressed="false"
-                    aria-label="Switch theme"
+                    aria-label="Theme: Auto. Switch to day theme"
             >
                 <span class="theme-toggle__icon theme-toggle__icon--sun" aria-hidden="true">☀️</span>
                 <span class="theme-toggle__icon theme-toggle__icon--moon" aria-hidden="true">🌙</span>
@@ -29,14 +29,14 @@
         </header>
 
         <section class="sidebar__users">
-            <label for="userSelect">Choose a user</label>
+            <label for="userSelect">Choose an advisor</label>
             <div class="select-wrapper">
-                <select id="userSelect" aria-label="Select user">
-                    <option value="" disabled selected>Loading users…</option>
+                <select id="userSelect">
+                    <option value="" disabled selected>Loading advisors…</option>
                 </select>
-                <span class="select-caret">▾</span>
             </div>
             <p class="sidebar__hint">Select a financial advisor to begin.</p>
+            <div id="userLoadError" class="inline-alert inline-alert--error" role="alert" hidden></div>
         </section>
 
         <button id="newChat" class="button button--primary" disabled>
@@ -48,32 +48,39 @@
                 <h2>Chats</h2>
                 <span id="chatCount" class="badge">0</span>
             </div>
-            <div id="chatList" class="chat-list" aria-live="polite">
+            <div id="chatList" class="chat-list">
                 <div class="empty-state">
-                    Choose a user to view their chats.
+                    Choose an advisor to view their chats.
                 </div>
             </div>
         </section>
     </aside>
 
     <main class="main-panel">
-        <section class="chat-panel" aria-live="polite">
+        <section class="chat-panel">
             <header class="chat-panel__header">
                 <div>
-                    <h2 id="chatPanelTitle">Select a user to get started</h2>
+                    <h2 id="chatPanelTitle" tabindex="-1">Select an advisor to get started</h2>
                 </div>
-                <button id="chatTraceButton" class="button button--secondary" type="button" disabled title="Download chat session trace JSON">
-                    Trace
-                </button>
+                <div class="chat-panel__actions">
+                    <button id="proposalDrawerToggle" class="button button--secondary proposal-drawer-toggle" type="button" aria-expanded="false" aria-controls="proposalBuilder">
+                        Proposal Builder
+                    </button>
+                    <button id="chatTraceButton" class="button button--secondary" type="button" disabled title="Download chat session trace JSON">
+                        Export trace
+                    </button>
+                </div>
             </header>
+            <div id="chatLiveStatus" class="sr-only" role="status" aria-live="polite"></div>
 
-            <div id="chatHistory" class="chat-history">
+            <div id="chatHistory" class="chat-history" role="region" aria-label="Conversation history">
                 <div class="empty-state empty-state--light">
-                    Choose a user, then start a new chat or open an existing one.
+                    Choose an advisor, then start a new chat or open an existing one.
                 </div>
             </div>
 
-            <div id="mcpPromptChips" class="mcp-prompt-chips" aria-label="MCP quick prompts" hidden></div>
+            <div id="mcpPromptChips" class="mcp-prompt-chips" role="group" aria-label="MCP quick prompts" hidden></div>
+            <div id="chatNotice" class="inline-alert" role="status" aria-live="polite" hidden></div>
 
             <form id="messageForm" class="message-form" novalidate>
                 <label class="sr-only" for="messageInput">Your message</label>
@@ -96,7 +103,7 @@
                     <button id="attachMessage" class="button button--secondary" type="button" disabled title="Attach image or PDF">
                         Attach
                     </button>
-                    <button id="micMessage" class="button button--secondary" type="button" disabled hidden title="Voice input">
+                    <button id="micMessage" class="button button--secondary" type="button" aria-pressed="false" disabled hidden title="Voice input">
                         Mic
                     </button>
                     <button id="stopMessage" class="button button--secondary" type="button" hidden disabled>
@@ -108,6 +115,7 @@
                 </div>
             </form>
         </section>
+        <div id="proposalDrawerBackdrop" class="proposal-drawer-backdrop" hidden></div>
         <aside id="proposalBuilder" class="proposal-panel" aria-label="Proposal builder"></aside>
     </main>
 </div>

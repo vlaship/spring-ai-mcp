@@ -66,7 +66,7 @@ class ThemeManager {
 
     if (this.themeToggleButton) {
       this.themeToggleButton.setAttribute('data-theme', theme);
-      this.themeToggleButton.setAttribute('aria-pressed', String(isDark));
+      this.themeToggleButton.removeAttribute('aria-pressed');
       
       const nextTheme = theme === Theme.AUTO 
         ? Theme.DAY 
@@ -77,7 +77,7 @@ class ThemeManager {
       
       this.themeToggleButton.setAttribute(
         'aria-label',
-        `Switch to ${nextLabel} theme`
+        `Theme: ${label}. Switch to ${nextLabel} theme`
       );
     }
 

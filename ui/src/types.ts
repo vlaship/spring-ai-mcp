@@ -15,6 +15,7 @@ export interface Message {
   readonly content: string;
   readonly timestamp: string | null;
   readonly status: MessageStatus;
+  readonly toolEvents?: readonly ToolStreamEvent[];
 }
 
 export type MessageRole = 'assistant' | 'user' | 'system' | 'tool';
@@ -268,7 +269,12 @@ export interface DOMElements {
   readonly themeToggleButton: HTMLButtonElement | null;
   readonly themeToggleText: HTMLElement | null;
   readonly proposalBuilder: HTMLElement | null;
+  readonly proposalDrawerToggle: HTMLButtonElement | null;
+  readonly proposalDrawerBackdrop: HTMLElement | null;
   readonly mcpPromptChips: HTMLElement | null;
+  readonly userLoadError: HTMLElement | null;
+  readonly chatNotice: HTMLElement | null;
+  readonly chatLiveStatus: HTMLElement | null;
 }
 
 export interface RenderOptions {

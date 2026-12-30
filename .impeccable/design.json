@@ -1,0 +1,300 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-16T23:50:00-05:00",
+  "title": "Design System: Finance Proposal Assistant",
+  "extensions": {
+    "colorMeta": {
+      "tangerine-signal": {
+        "role": "primary",
+        "displayName": "Tangerine Signal",
+        "canonical": "#f97316",
+        "tonalRamp": ["#431407", "#7c2d12", "#9a3412", "#c2410c", "#ea580c", "#f97316", "#fb923c", "#ffedd5"]
+      },
+      "tangerine-deep": {
+        "role": "primary",
+        "displayName": "Tangerine Deep",
+        "canonical": "#ea580c",
+        "tonalRamp": ["#3c1206", "#6b230d", "#9a3412", "#c2410c", "#ea580c", "#f97316", "#fdba74", "#fff7ed"]
+      },
+      "olive-action": {
+        "role": "secondary",
+        "displayName": "Olive Action",
+        "canonical": "#6b8e23",
+        "tonalRamp": ["#1f2a0a", "#324310", "#455c17", "#556b2f", "#6b8e23", "#84a938", "#b4cf7c", "#eef6dc"]
+      },
+      "olive-deep": {
+        "role": "secondary",
+        "displayName": "Olive Deep",
+        "canonical": "#556b2f",
+        "tonalRamp": ["#1a220e", "#2b3717", "#3d4e21", "#556b2f", "#6b8e23", "#849e52", "#b3c58f", "#ecf2e0"]
+      },
+      "emerald-action-night": {
+        "role": "secondary",
+        "displayName": "Emerald Action Night",
+        "canonical": "#16a34a",
+        "tonalRamp": ["#052e16", "#14532d", "#166534", "#15803d", "#16a34a", "#22c55e", "#86efac", "#dcfce7"]
+      },
+      "warm-parchment": {
+        "role": "neutral",
+        "displayName": "Warm Parchment",
+        "canonical": "#fffaf3",
+        "tonalRamp": ["#2e2519", "#4f402c", "#735f44", "#988163", "#bca689", "#dfd0bb", "#f5ecde", "#fffaf3"]
+      },
+      "apricot-wash": {
+        "role": "neutral",
+        "displayName": "Apricot Wash",
+        "canonical": "#fff7ed",
+        "tonalRamp": ["#332110", "#55381c", "#7a522b", "#a1703f", "#c79360", "#e6bc92", "#fae0c5", "#fff7ed"]
+      },
+      "pure-sheet": {
+        "role": "neutral",
+        "displayName": "Pure Sheet",
+        "canonical": "#ffffff",
+        "tonalRamp": ["#262626", "#404040", "#595959", "#737373", "#969696", "#bfbfbf", "#e5e5e5", "#ffffff"]
+      },
+      "sand-border": {
+        "role": "neutral",
+        "displayName": "Sand Border",
+        "canonical": "#e4d4c8",
+        "tonalRamp": ["#2b231d", "#483b31", "#685648", "#897464", "#aa9584", "#cbb8a9", "#e4d4c8", "#f7f1ec"]
+      },
+      "cocoa-muted": {
+        "role": "neutral",
+        "displayName": "Cocoa Muted",
+        "canonical": "#6c5c4c",
+        "tonalRamp": ["#211b16", "#382e25", "#514437", "#6c5c4c", "#897867", "#a9998a", "#ccc1b6", "#efebe7"]
+      },
+      "slate-ink": {
+        "role": "neutral",
+        "displayName": "Slate Ink",
+        "canonical": "#0f172a",
+        "tonalRamp": ["#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#f1f5f9"]
+      },
+      "indigo-charcoal": {
+        "role": "neutral",
+        "displayName": "Indigo Charcoal",
+        "canonical": "#3f3d56",
+        "tonalRamp": ["#191823", "#2b2a3b", "#3f3d56", "#565473", "#727091", "#9391b0", "#bab8cf", "#e7e6f0"]
+      },
+      "midnight-ledger": {
+        "role": "neutral",
+        "displayName": "Midnight Ledger",
+        "canonical": "#050b16",
+        "tonalRamp": ["#050b16", "#0b1728", "#162640", "#273b5c", "#3f577d", "#637ba3", "#98add0", "#d8e2f2"]
+      },
+      "night-panel": {
+        "role": "neutral",
+        "displayName": "Night Panel",
+        "canonical": "#111827",
+        "tonalRamp": ["#111827", "#1f2937", "#374151", "#4b5563", "#6b7280", "#9ca3af", "#d1d5db", "#f3f4f6"]
+      },
+      "sage-bubble": {
+        "role": "semantic",
+        "displayName": "Sage Bubble",
+        "canonical": "#d6e5c0",
+        "tonalRamp": ["#202916", "#354424", "#4d6334", "#688547", "#86a662", "#a8c488", "#d6e5c0", "#f1f7e8"]
+      },
+      "peach-bubble": {
+        "role": "semantic",
+        "displayName": "Peach Bubble",
+        "canonical": "#ffd7af",
+        "tonalRamp": ["#361d09", "#5c3110", "#824719", "#aa6127", "#cf8244", "#ebb07b", "#ffd7af", "#fff1e3"]
+      },
+      "butter-bubble": {
+        "role": "semantic",
+        "displayName": "Butter Bubble",
+        "canonical": "#fef3c7",
+        "tonalRamp": ["#332408", "#5c3b1b", "#78531b", "#9e7226", "#c49438", "#e5ba5c", "#fde68a", "#fef3c7"]
+      },
+      "crimson-error": {
+        "role": "semantic",
+        "displayName": "Crimson Error",
+        "canonical": "#b91c1c",
+        "tonalRamp": ["#450a0a", "#7f1d1d", "#991b1b", "#b91c1c", "#dc2626", "#ef4444", "#fca5a5", "#fee2e2"]
+      }
+    },
+    "typographyMeta": {
+      "title": {
+        "displayName": "Title",
+        "purpose": "Application brand heading in the sidebar (.sidebar__brand-text h1)."
+      },
+      "heading": {
+        "displayName": "Heading",
+        "purpose": "Section titles such as Chats and panel headers."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Chat messages, textarea composer, form selects, and primary button labels."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Theme toggle text, sidebar hints, attachment chips, and MCP prompt chips."
+      },
+      "overline": {
+        "displayName": "Overline",
+        "purpose": "Uppercase tracked eyebrows and chat bubble speaker role labels."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Chat timestamps, count badges, and RAG citation chip snippets."
+      }
+    },
+    "shadows": [
+      {
+        "name": "panel-lift",
+        "value": "0 20px 45px rgba(244, 114, 43, 0.15)",
+        "purpose": "Lifts .chat-panel and .proposal-panel off the warm main-panel backdrop."
+      },
+      {
+        "name": "sidebar-rail",
+        "value": "8px 0 30px rgba(249, 115, 22, 0.15)",
+        "purpose": "Separates the sticky 320px sidebar from the main workspace."
+      },
+      {
+        "name": "bubble-lift",
+        "value": "0 10px 25px rgba(249, 115, 22, 0.12)",
+        "purpose": "Softly elevates individual .chat-bubble turns inside .chat-history."
+      },
+      {
+        "name": "focus-halo",
+        "value": "0 0 0 3px rgba(249, 115, 22, 0.15)",
+        "purpose": "Focus ring halo paired with --primary border on advisor select."
+      }
+    ],
+    "motion": [
+      {
+        "name": "theme-transition",
+        "value": "0.3s ease",
+        "purpose": "Smoothly transitions body background, text color, and theme toggle icon swap."
+      },
+      {
+        "name": "control-transition",
+        "value": "0.2s ease",
+        "purpose": "Transitions button, select, chat card, and theme toggle hover/focus states."
+      },
+      {
+        "name": "button-press",
+        "value": "0.1s ease",
+        "purpose": "Subtle 1px upward hover lift on primary commit buttons."
+      },
+      {
+        "name": "spinner-rotate",
+        "value": "0.8s linear infinite",
+        "purpose": "Continuous rotation for the busy status spinner."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "stacked",
+        "value": "960px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary olive commit action for New Chat, Send, Allow, and Submit.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">+ New Chat</button>",
+      "css": ".ds-btn-primary { font-family: \"Inter\", \"Segoe UI\", system-ui, sans-serif; font-size: 1rem; font-weight: 600; padding: 12px 16px; border-radius: 12px; border: none; background: var(--button-primary, #6b8e23); color: #fffdf7; cursor: pointer; transition: background 0.2s ease, transform 0.1s ease; } .ds-btn-primary:hover:not(:disabled) { background: var(--button-primary-hover, #556b2f); transform: translateY(-1px); } .ds-btn-primary:focus-visible { outline: 2px solid #f97316; outline-offset: 2px; } .ds-btn-primary:active:not(:disabled) { transform: translateY(0); } .ds-btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Outlined secondary utility action for Trace, Attach, Mic, Stop, and Deny.",
+      "html": "<button class=\"ds-btn-secondary\" type=\"button\">Trace</button>",
+      "css": ".ds-btn-secondary { font-family: \"Inter\", \"Segoe UI\", system-ui, sans-serif; font-size: 1rem; font-weight: 600; padding: 12px 16px; border-radius: 12px; border: 1px solid var(--border, #e4d4c8); background: transparent; color: var(--text-primary, #0f172a); cursor: pointer; transition: background 0.2s ease, border-color 0.2s ease; } .ds-btn-secondary:hover:not(:disabled) { background: rgba(249, 115, 22, 0.08); border-color: #f97316; } .ds-btn-secondary:focus-visible { outline: 2px solid #f97316; outline-offset: 2px; } .ds-btn-secondary:active:not(:disabled) { transform: translateY(1px); } .ds-btn-secondary:disabled { opacity: 0.5; cursor: not-allowed; }"
+    },
+    {
+      "name": "Theme Toggle Pill",
+      "kind": "button",
+      "refersTo": "theme-toggle",
+      "description": "Tri-state pill switcher cycling Auto, Day, and Night themes.",
+      "html": "<button class=\"ds-theme-toggle\" type=\"button\" aria-pressed=\"false\"><svg class=\"ds-theme-icon\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41\"/></svg><span>Auto</span></button>",
+      "css": ".ds-theme-toggle { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border, #e4d4c8); border-radius: 999px; background: rgba(255, 255, 255, 0.7); color: var(--sidebar-text, #3f3d56); font-family: \"Inter\", \"Segoe UI\", system-ui, sans-serif; font-size: 0.85rem; font-weight: 600; padding: 6px 12px; cursor: pointer; transition: background 0.2s ease, border-color 0.2s ease; } .ds-theme-toggle:hover { border-color: #f97316; background: rgba(255, 255, 255, 0.9); } .ds-theme-toggle:focus-visible { outline: 2px solid #f97316; outline-offset: 2px; } .ds-theme-toggle:active { transform: scale(0.98); }"
+    },
+    {
+      "name": "Advisor Select",
+      "kind": "input",
+      "refersTo": "select-input",
+      "description": "Rounded translucent selector for choosing the active financial advisor.",
+      "html": "<div class=\"ds-select-wrap\"><select class=\"ds-select\" aria-label=\"Select user\"><option>Advisor Jane Doe</option></select><svg class=\"ds-select-caret\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M6 9l6 6 6-6\"/></svg></div>",
+      "css": ".ds-select-wrap { position: relative; font-family: \"Inter\", \"Segoe UI\", system-ui, sans-serif; } .ds-select { width: 100%; padding: 12px 40px 12px 12px; border-radius: 12px; border: 1px solid var(--select-border, rgba(63, 61, 86, 0.2)); background: var(--select-bg, rgba(255, 255, 255, 0.85)); color: var(--select-text, #3f3d56); font-size: 1rem; font-weight: 500; appearance: none; transition: border 0.2s ease, box-shadow 0.2s ease; } .ds-select:hover:not(:disabled) { border-color: #f97316; } .ds-select:focus-visible { outline: none; border-color: var(--primary, #f97316); box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.15); } .ds-select:disabled { opacity: 0.7; cursor: not-allowed; } .ds-select-caret { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--select-text, #3f3d56); }"
+    },
+    {
+      "name": "Chat Card",
+      "kind": "nav",
+      "refersTo": "chat-card",
+      "description": "Translucent sidebar conversation card with active tangerine border state.",
+      "html": "<div class=\"ds-chat-card ds-chat-card--active\" tabindex=\"0\" role=\"button\"><p class=\"ds-chat-card-title\">Portfolio Review — FA01</p><p class=\"ds-chat-card-msg\">Validated moderate model fit.</p><span class=\"ds-chat-card-time\">2m ago</span></div>",
+      "css": ".ds-chat-card { font-family: \"Inter\", \"Segoe UI\", system-ui, sans-serif; background: var(--sidebar-card, rgba(255, 255, 255, 0.45)); color: var(--sidebar-text, #3f3d56); border-radius: 12px; padding: 12px; cursor: pointer; border: 1px solid transparent; transition: background 0.2s ease, border-color 0.2s ease; } .ds-chat-card:hover { background: var(--chat-card-bg-hover, rgba(255, 255, 255, 0.65)); } .ds-chat-card--active { border-color: var(--primary, #f97316); } .ds-chat-card:focus-visible { outline: 2px solid #f97316; outline-offset: 2px; } .ds-chat-card:active { transform: scale(0.99); } .ds-chat-card-title { margin: 0 0 4px; font-weight: 600; font-size: 0.95rem; } .ds-chat-card-msg { margin: 0; font-size: 0.9rem; color: var(--chat-card-message, rgba(63, 61, 86, 0.75)); } .ds-chat-card-time { display: block; font-size: 0.75rem; color: var(--chat-card-timestamp, rgba(63, 61, 86, 0.6)); margin-top: 6px; }"
+    },
+    {
+      "name": "Assistant Chat Bubble",
+      "kind": "card",
+      "refersTo": "chat-bubble-assistant",
+      "description": "Sage-tinted assistant turn bubble with top-left directional notch and warm lift.",
+      "html": "<article class=\"ds-bubble-assistant\"><p class=\"ds-bubble-role\">Assistant</p><p class=\"ds-bubble-text\">Client One matches the Moderate Growth model (40% equities, 60% fixed income).</p><span class=\"ds-bubble-time\">11:42 PM</span></article>",
+      "css": ".ds-bubble-assistant { font-family: \"Inter\", \"Segoe UI\", system-ui, sans-serif; padding: 16px; border-radius: 16px; border-top-left-radius: 4px; background: var(--assistant-bubble-bg, #d6e5c0); color: var(--assistant-bubble-text, #2f3a1f); box-shadow: 0 10px 25px rgba(249, 115, 22, 0.12); max-width: 80%; } .ds-bubble-role { margin: 0 0 8px; font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; color: rgba(23, 23, 23, 0.85); } .ds-bubble-text { margin: 0; font-size: 1rem; line-height: 1.5; } .ds-bubble-time { display: block; font-size: 0.75rem; color: rgba(23, 23, 23, 0.75); margin-top: 8px; }"
+    },
+    {
+      "name": "Tool Confirmation Card",
+      "kind": "custom",
+      "refersTo": "tool-confirmation",
+      "description": "Human-in-the-loop approval gate displaying paused MCP write tool arguments.",
+      "html": "<div class=\"ds-tool-confirm\"><p class=\"ds-tool-name\">createProposal</p><pre class=\"ds-tool-args\">{\"clientId\": \"C-101\", \"amount\": 50000}</pre><div class=\"ds-tool-actions\"><button class=\"ds-btn-allow\" type=\"button\">Allow</button><button class=\"ds-btn-deny\" type=\"button\">Deny</button></div></div>",
+      "css": ".ds-tool-confirm { font-family: \"Inter\", \"Segoe UI\", system-ui, sans-serif; border: 1px solid var(--border, #e4d4c8); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; background: var(--surface, #ffffff); color: var(--text-primary, #0f172a); } .ds-tool-name { margin: 0; font-weight: 700; font-size: 1rem; } .ds-tool-args { margin: 0; white-space: pre-wrap; font-size: 0.85rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; } .ds-tool-actions { display: flex; gap: 12px; } .ds-btn-allow { padding: 10px 16px; border-radius: 12px; border: none; background: var(--button-primary, #6b8e23); color: #fffdf7; font-weight: 600; cursor: pointer; } .ds-btn-allow:hover { background: var(--button-primary-hover, #556b2f); } .ds-btn-allow:focus-visible, .ds-btn-deny:focus-visible { outline: 2px solid #f97316; outline-offset: 2px; } .ds-btn-deny { padding: 10px 16px; border-radius: 12px; border: 1px solid var(--border, #e4d4c8); background: transparent; color: var(--text-primary, #0f172a); font-weight: 600; cursor: pointer; } .ds-btn-deny:hover { border-color: #f97316; }"
+    },
+    {
+      "name": "MCP Prompt & Citation Chips",
+      "kind": "chip",
+      "refersTo": "chip-pill",
+      "description": "Quick-prompt pill button paired with compact RAG citation evidence chip.",
+      "html": "<div class=\"ds-chip-row\"><button class=\"ds-prompt-chip\" type=\"button\">Analyze Client Risk</button><span class=\"ds-citation-chip\"><strong class=\"ds-citation-title\">Risk Policy Guide</strong><span class=\"ds-citation-snippet\">Moderate allocation caps equity exposure…</span></span></div>",
+      "css": ".ds-chip-row { font-family: \"Inter\", \"Segoe UI\", system-ui, sans-serif; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .ds-prompt-chip { border: 1px solid var(--border, #e4d4c8); background: var(--surface, #ffffff); color: var(--chat-bubble-text, #2f2f2f); border-radius: 999px; padding: 6px 12px; font-size: 0.85rem; font-weight: 500; cursor: pointer; transition: border-color 0.2s ease, background 0.2s ease; } .ds-prompt-chip:hover:not(:disabled) { border-color: #f97316; background: #fff7ed; } .ds-prompt-chip:focus-visible { outline: 2px solid #f97316; outline-offset: 2px; } .ds-prompt-chip:active:not(:disabled) { transform: scale(0.98); } .ds-citation-chip { max-width: 18rem; padding: 0.4rem 0.65rem; border: 1px solid var(--border, #e4d4c8); border-radius: 8px; background: var(--surface, #ffffff); color: var(--muted, #6c5c4c); font-size: 0.75rem; line-height: 1.35; } .ds-citation-title { display: block; color: var(--chat-bubble-text, #2f2f2f); font-weight: 600; } .ds-citation-snippet { display: block; margin-top: 0.15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Warm Advisory Desk",
+    "overview": "Finance Proposal Assistant presents an approachable parchment-and-olive workspace where financial advisors create investment proposals while keeping AI and MCP mechanics transparent. Warm cream surfaces, soft ambient shadows, and rounded tactile controls replace the cold glare of legacy banking spreadsheets.\n\nIn Day mode, soft parchment sheets (`#fffaf3` and `#fff7ed`) frame crisp white working panels (`#ffffff`), while Night mode shifts to a deep midnight-slate study (`#050b16` and `#111827`) with high-contrast slate ink and emerald actions. Every agent write call, tool status, and RAG source remains explicitly visible on the desk rather than hidden behind opaque black-box chat.\n\nThe system deliberately rejects sterile institutional gray tables, harsh pure-black borders, and unconfirmed autonomous mutations.",
+    "keyCharacteristics": [
+      "Warm parchment daylight canvas paired with a midnight-slate Night mode and system-aware Auto toggle.",
+      "Three-column advisory desk uniting navigation, streaming AI conversation, and structured Proposal Builder.",
+      "Distinct tonal chat bubbles separating assistant, advisor, and system turns at a glance.",
+      "Soft-lifted rounded panels (`24px`) with warm tangerine-tinted ambient shadows (`rgba(244, 114, 43, 0.15)`).",
+      "Explicit inline confirmation cards, MCP quick-prompt pills, and RAG citation chips."
+    ],
+    "rules": [
+      {
+        "name": "The Split-Accent Rule.",
+        "body": "Use Tangerine Signal (`#f97316`) for attention, active selection, and focus states, and reserve Olive Action (`#6b8e23` / `#16a34a` in Night) strictly for commit actions (`Send`, `+ New Chat`, `Allow`, `Submit`). Never swap the two roles.",
+        "section": "colors"
+      },
+      {
+        "name": "The Role-Tinted Conversation Rule.",
+        "body": "Differentiate chat speakers by dedicated bubble fills (Sage for assistant, Peach for user, Butter for system) paired with dark ink tuned to each fill so advisor transcripts remain scannable without relying on position alone.",
+        "section": "colors"
+      },
+      {
+        "name": "The Warm Ambient Lift Rule.",
+        "body": "Use wide, low-opacity tangerine-tinted shadows (`rgba(249, 115, 22, 0.12–0.15)` / `rgba(244, 114, 43, 0.15)`) on primary panels and bubbles instead of cold gray drop shadows. Keep nested utility cards (`.tool-confirmation`, `.chat-history`, `.proposal-form__accounts`) flat with `1px solid var(--border)`.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep all CSS variables synchronized between `:root` (Day) and `body.theme-dark` (Night) so `Auto`, `Day`, and `Night` transitions stay legible across every panel.",
+      "Do reserve Olive Action (`#6b8e23` Day / `#16a34a` Night) for primary commit actions and Tangerine Signal (`#f97316`) for focus, active selection, and busy indicators.",
+      "Do maintain the nested corner-radius progression (`24px` work panels → `16px` chat containers and confirmation cards → `12px` controls → `8px` metadata chips → `999px` pills).",
+      "Do keep human-in-the-loop confirmation cards, MCP tool progress, and RAG citation chips visually distinct and accessible to keyboard and screen-reader users (WCAG 2.1 AA).",
+      "Do keep styling in framework-free CSS (`ui/src/styles.css`) using custom properties and explicit BEM-style class names."
+    ],
+    "donts": [
+      "Don't introduce cold neutral gray drop shadows where the system uses warm tangerine-tinted ambient shadows (`rgba(249, 115, 22, 0.12–0.15)`).",
+      "Don't hide agent write arguments, tool execution status, or RAG citations behind collapsed-by-default chrome.",
+      "Don't use `--message-form-text` (`#d9a36a` in Day mode) for low-contrast body copy; verify WCAG 2.1 AA contrast (`4.5:1` minimum for normal text) whenever updating input or chip colors.",
+      "Don't add CSS frameworks or utility-class dependencies that conflict with the framework-free TypeScript constraint in `PRODUCT.md`."
+    ]
+  }
+}

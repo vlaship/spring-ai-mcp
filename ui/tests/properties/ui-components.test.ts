@@ -110,7 +110,7 @@ describe('UI Components Property Tests', () => {
           return options.length === 1 && 
                  options[0].disabled && 
                  userSelect.disabled &&
-                 options[0].textContent?.includes('Failed to load users');
+                 options[0].textContent?.includes('Failed to load advisors');
         }
       ),
       { numRuns: 100 }

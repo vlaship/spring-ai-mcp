@@ -2,6 +2,7 @@ import type {
   ChartBlock,
   PendingToolCall,
   RagCitation,
+  ToolStreamEvent,
   User,
   Chat,
   Message,
@@ -11,8 +12,11 @@ import type {
 import { CSS_CLASSES, MAX_HISTORY_MESSAGES, ANIMATION_INTERVAL_MS, PENDING_DOTS_MAX } from './constants.js';
 import { formatTimestamp, formatBubbleTimestamp, formatRole } from './utils.js';
 import { scrollToBottom } from './dom.js';
+import { renderSafeMarkdown } from './markdown.js';
 
 export class UIComponents {
+  private draftDenyNote = '';
+
   constructor(
     private readonly chatList: HTMLElement,
     private readonly chatCount: HTMLElement,
@@ -24,7 +28,7 @@ export class UIComponents {
 
     if (!users.length) {
       const option = document.createElement('option');
-      option.textContent = 'No users found';
+      option.textContent = 'No advisors found';
       option.disabled = true;
       userSelect.appendChild(option);
       userSelect.disabled = true;
@@ -33,7 +37,7 @@ export class UIComponents {
 
     const placeholder = document.createElement('option');
     placeholder.value = '';
-    placeholder.textContent = 'Select a user';
+    placeholder.textContent = 'Select an advisor…';
     placeholder.selected = true;
     placeholder.disabled = true;
     userSelect.appendChild(placeholder);
@@ -51,7 +55,7 @@ export class UIComponents {
   setUserSelectLoading(userSelect: HTMLSelectElement): void {
     userSelect.innerHTML = '';
     const option = document.createElement('option');
-    option.textContent = 'Loading users…';
+    option.textContent = 'Loading advisors…';
     option.disabled = true;
     option.selected = true;
     userSelect.appendChild(option);
@@ -61,7 +65,7 @@ export class UIComponents {
   setUserSelectError(userSelect: HTMLSelectElement, message: string): void {
     userSelect.innerHTML = '';
     const option = document.createElement('option');
-    option.textContent = `Failed to load users (${message})`;
+    option.textContent = `Failed to load advisors (${message})`;
     option.disabled = true;
     option.selected = true;
     userSelect.appendChild(option);
@@ -91,15 +95,17 @@ export class UIComponents {
   }
 
   private createChatCard(chat: Chat, isActive: boolean): HTMLElement {
-    const card = document.createElement('article');
+    const card = document.createElement('button');
+    card.type = 'button';
     card.className = CSS_CLASSES.chatCard;
     card.dataset.chatId = chat.chatId;
     
     if (isActive) {
       card.classList.add(CSS_CLASSES.chatCardActive);
+      card.setAttribute('aria-current', 'true');
     }
 
-    const title = document.createElement('h3');
+    const title = document.createElement('span');
     title.className = 'chat-card__title';
     title.textContent = chat.title || 'Untitled chat';
 
@@ -113,18 +119,41 @@ export class UIComponents {
     return card;
   }
 
-  renderChatPlaceholder(message: string): void {
+  renderChatPlaceholder(message: string, onRetry?: () => void): void {
     this.chatList.innerHTML = '';
     const placeholder = document.createElement('div');
     placeholder.className = CSS_CLASSES.emptyState;
-    placeholder.textContent = message;
+
+    const text = document.createElement('span');
+    text.textContent = message;
+    placeholder.appendChild(text);
+
+    if (onRetry) {
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'button button--secondary inline-alert__retry';
+      retry.textContent = 'Retry';
+      retry.addEventListener('click', onRetry);
+      placeholder.appendChild(document.createTextNode(' '));
+      placeholder.appendChild(retry);
+    }
+
     this.chatList.appendChild(placeholder);
   }
 
   renderChatHistory(messages: readonly Message[], options: RenderOptions = {}): void {
-    this.chatHistory.innerHTML = '';
+    const existingNote = this.chatHistory.querySelector<HTMLTextAreaElement>(
+      `.${CSS_CLASSES.toolConfirmationNote}`
+    );
     const pendingToolCalls = options.pendingToolCalls ?? [];
     const hasPending = pendingToolCalls.length > 0;
+    if (hasPending && existingNote) {
+      this.draftDenyNote = existingNote.value;
+    } else if (!hasPending) {
+      this.draftDenyNote = '';
+    }
+
+    this.chatHistory.innerHTML = '';
 
     if (!messages.length && !hasPending) {
       const placeholder = document.createElement('div');
@@ -190,21 +219,25 @@ export class UIComponents {
   private createCitationChips(citations: readonly RagCitation[]): HTMLElement {
     const row = document.createElement('div');
     row.className = CSS_CLASSES.citationChips;
+    row.setAttribute('role', 'group');
     row.setAttribute('aria-label', 'Sources');
 
     citations.forEach((citation) => {
-      const chip = document.createElement('div');
+      const chip = document.createElement('details');
       chip.className = CSS_CLASSES.citationChip;
-      chip.title = citation.snippet?.trim() || citation.id;
+
+      const summary = document.createElement('summary');
+      summary.className = 'citation-chip__summary';
 
       const title = document.createElement('span');
       title.className = CSS_CLASSES.citationChipTitle;
       title.textContent = citation.title?.trim() || citation.id;
-      chip.appendChild(title);
+      summary.appendChild(title);
+      chip.appendChild(summary);
 
       const snippet = citation.snippet?.trim();
       if (snippet) {
-        const body = document.createElement('span');
+        const body = document.createElement('p');
         body.className = CSS_CLASSES.citationChipSnippet;
         body.textContent = snippet;
         chip.appendChild(body);
@@ -366,7 +399,8 @@ export class UIComponents {
     card.className = CSS_CLASSES.toolConfirmation;
 
     const title = document.createElement('h3');
-    title.textContent = 'Confirm tool call';
+    title.textContent = 'Approval required before saving';
+    title.tabIndex = -1;
     card.appendChild(title);
 
     calls.forEach((call) => {
@@ -375,12 +409,23 @@ export class UIComponents {
       name.className = CSS_CLASSES.toolConfirmationName;
       name.textContent = call.name;
 
+      const summary = document.createElement('p');
+      summary.className = 'tool-confirmation__summary';
+      summary.textContent = summarizeToolArguments(call.arguments);
+
+      const details = document.createElement('details');
+      details.className = 'tool-confirmation__details';
+      const toggle = document.createElement('summary');
+      toggle.textContent = 'View raw MCP arguments';
       const args = document.createElement('pre');
       args.className = CSS_CLASSES.toolConfirmationArguments;
       args.textContent = formatToolArguments(call.arguments);
+      details.appendChild(toggle);
+      details.appendChild(args);
 
       block.appendChild(name);
-      block.appendChild(args);
+      block.appendChild(summary);
+      block.appendChild(details);
       card.appendChild(block);
     });
 
@@ -389,17 +434,23 @@ export class UIComponents {
       note.className = CSS_CLASSES.toolConfirmationNote;
       note.rows = 2;
       note.maxLength = 500;
-      note.placeholder = 'Optional deny note (saved to advisor memory)';
+      note.placeholder = 'Reason for denial (optional, saved to advisor memory)';
+      note.setAttribute('aria-label', 'Reason for denial (optional, saved to advisor memory)');
+      note.value = this.draftDenyNote;
       note.disabled = Boolean(options.isBusy);
+      note.addEventListener('input', () => {
+        this.draftDenyNote = note.value;
+      });
       card.appendChild(note);
 
+      const isBatch = calls.length > 1;
       const actions = document.createElement('div');
       actions.className = CSS_CLASSES.toolConfirmationActions;
 
       const allow = document.createElement('button');
       allow.type = 'button';
       allow.className = `button button--primary ${CSS_CLASSES.toolConfirmationAllow}`;
-      allow.textContent = 'Allow';
+      allow.textContent = isBatch ? 'Allow all' : 'Allow';
       allow.disabled = Boolean(options.isBusy);
       allow.addEventListener('click', () => {
         options.onDecision?.(true);
@@ -407,8 +458,8 @@ export class UIComponents {
 
       const deny = document.createElement('button');
       deny.type = 'button';
-      deny.className = `button ${CSS_CLASSES.toolConfirmationDeny}`;
-      deny.textContent = 'Deny';
+      deny.className = `button button--secondary ${CSS_CLASSES.toolConfirmationDeny}`;
+      deny.textContent = isBatch ? 'Deny all' : 'Deny';
       deny.disabled = Boolean(options.isBusy);
       deny.addEventListener('click', () => {
         const message = note.value.trim();
@@ -421,6 +472,13 @@ export class UIComponents {
 
       actions.appendChild(allow);
       actions.appendChild(deny);
+      if (options.isBusy) {
+        const status = document.createElement('p');
+        status.className = 'tool-confirmation__status';
+        status.setAttribute('role', 'status');
+        status.innerHTML = '<span class="spinner" aria-hidden="true"></span><span>Applying decision…</span>';
+        card.appendChild(status);
+      }
       card.appendChild(actions);
     }
 
@@ -436,17 +494,25 @@ export class UIComponents {
     roleLabel.className = CSS_CLASSES.chatBubbleRole;
     roleLabel.textContent = formatRole(message.role);
 
-    const body = document.createElement('p');
+    bubble.appendChild(roleLabel);
+
+    if (message.toolEvents?.length) {
+      bubble.appendChild(this.createToolActivityStrip(message.toolEvents));
+    }
+
+    const body = document.createElement('div');
     body.className = CSS_CLASSES.chatBubbleText;
-    
-    if (message.status === 'pending' || (message.status === 'streaming' && !message.content)) {
+
+    const hasTools = Boolean(message.toolEvents?.length);
+    if (message.status === 'pending' || (message.status === 'streaming' && !message.content && !hasTools)) {
       body.textContent = 'Thinking';
       body.style.minHeight = '20px';
+    } else if (message.role === 'assistant' && message.content) {
+      body.replaceChildren(renderSafeMarkdown(message.content));
     } else {
       body.textContent = message.content;
     }
 
-    bubble.appendChild(roleLabel);
     bubble.appendChild(body);
 
     if (message.timestamp) {
@@ -479,6 +545,72 @@ export class UIComponents {
     
     updateText();
     return window.setInterval(updateText, ANIMATION_INTERVAL_MS);
+  }
+
+  updateStreamingMessage(
+    messageId: string,
+    content: string,
+    toolEvents?: readonly ToolStreamEvent[]
+  ): boolean {
+    const messageElement = Array.from(
+      this.chatHistory.querySelectorAll<HTMLElement>('[data-message-id]')
+    ).find((el) => el.dataset.messageId === messageId);
+    const messageBody = messageElement?.querySelector<HTMLElement>(`.${CSS_CLASSES.chatBubbleText}`) ?? null;
+    if (!messageElement || !messageBody) {
+      return false;
+    }
+
+    const nearBottom =
+      this.chatHistory.scrollHeight - this.chatHistory.scrollTop - this.chatHistory.clientHeight < 80;
+
+    if (toolEvents?.length) {
+      const existingStrip = messageElement.querySelector<HTMLElement>('.chat-bubble__tools');
+      const nextStrip = this.createToolActivityStrip(toolEvents);
+      if (existingStrip) {
+        existingStrip.replaceWith(nextStrip);
+      } else {
+        messageElement.insertBefore(nextStrip, messageBody);
+      }
+    }
+
+    if (content) {
+      messageBody.replaceChildren(renderSafeMarkdown(content));
+    } else if (!toolEvents?.length) {
+      messageBody.textContent = 'Thinking';
+    } else {
+      messageBody.replaceChildren();
+    }
+
+    if (nearBottom) {
+      scrollToBottom(this.chatHistory);
+    }
+    return true;
+  }
+
+  private createToolActivityStrip(toolEvents: readonly ToolStreamEvent[]): HTMLElement {
+    const strip = document.createElement('div');
+    strip.className = 'chat-bubble__tools';
+    strip.setAttribute('role', 'list');
+    strip.setAttribute('aria-label', 'Tools used');
+
+    toolEvents.forEach((event) => {
+      const pill = document.createElement('span');
+      pill.className =
+        event.phase === 'finished'
+          ? 'tool-pill tool-pill--done'
+          : 'tool-pill tool-pill--running';
+      pill.setAttribute('role', 'listitem');
+      if (event.phase === 'finished') {
+        const duration =
+          typeof event.durationMs === 'number' ? ` · ${event.durationMs} ms` : '';
+        pill.textContent = `${event.name}${duration}`;
+      } else {
+        pill.textContent = `Calling ${event.name}…`;
+      }
+      strip.appendChild(pill);
+    });
+
+    return strip;
   }
 
   updateComposerState(
@@ -533,8 +665,10 @@ export class UIComponents {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = CSS_CLASSES.mcpPromptChip;
-      button.textContent = prompt.name;
-      button.title = prompt.description?.trim() || prompt.name;
+      button.textContent = formatMcpPromptLabel(prompt.name);
+      button.dataset.promptName = prompt.name;
+      const desc = prompt.description?.trim();
+      button.title = desc ? `${desc} (${prompt.name})` : prompt.name;
       button.disabled = options.disabled;
       button.addEventListener('click', () => {
         options.onSelect(prompt);
@@ -544,18 +678,39 @@ export class UIComponents {
   }
 }
 
-export function defaultMcpPromptArguments(prompt: McpPromptSummary): Record<string, string> {
+export function formatMcpPromptLabel(name: string): string {
+  const words = name.trim().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ');
+  if (!words) {
+    return name;
+  }
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+export interface McpPromptArgumentContext {
+  readonly faId?: string | null;
+  readonly clientName?: string | null;
+  readonly investmentAmount?: string | null;
+}
+
+export function defaultMcpPromptArguments(
+  prompt: McpPromptSummary,
+  context: McpPromptArgumentContext = {}
+): Record<string, string> {
   const args: Record<string, string> = {};
+  const faId = context.faId?.trim();
+  const clientName = context.clientName?.trim();
+  const amount = context.investmentAmount?.trim();
+
   for (const argument of prompt.arguments ?? []) {
     switch (argument.name) {
       case 'faId':
-        args.faId = 'FA01';
+        args.faId = faId && faId.length === 4 ? faId : 'FA01';
         break;
       case 'clientName':
-        args.clientName = 'Client One';
+        args.clientName = clientName || 'Client One';
         break;
       case 'investmentAmount':
-        args.investmentAmount = '50000';
+        args.investmentAmount = amount || '50000';
         break;
       default:
         break;
@@ -566,6 +721,76 @@ export function defaultMcpPromptArguments(prompt: McpPromptSummary): Record<stri
 
 export function joinMcpPromptMessages(messages: readonly string[] | null | undefined): string {
   return (messages ?? []).map((part) => part.trim()).filter(Boolean).join('\n\n');
+}
+
+function summarizeToolArguments(value: string | null): string {
+  if (!value) {
+    return 'Review the action parameters below before approving.';
+  }
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return 'Review the action parameters below before approving.';
+    }
+    const allEntries = Object.entries(parsed as Record<string, unknown>);
+    const entries = allEntries
+      .slice(0, 5)
+      .map(([key, item]) => `${key}: ${formatSummaryValue(item)}`);
+    if (entries.length === 0) {
+      return 'No parameters required.';
+    }
+    const extra = allEntries.length - entries.length;
+    return extra > 0 ? `${entries.join(' · ')} · (+${extra} more)` : entries.join(' · ');
+  } catch {
+    return 'Review the action parameters below before approving.';
+  }
+}
+
+function formatSummaryValue(item: unknown): string {
+  if (item === null || item === undefined) {
+    return 'none';
+  }
+  if (Array.isArray(item)) {
+    if (item.length === 0) {
+      return '0 items';
+    }
+    const labels = item
+      .slice(0, 3)
+      .map((entry) => {
+        if (entry && typeof entry === 'object') {
+          const record = entry as Record<string, unknown>;
+          if (typeof record.ticker === 'string' && record.ticker.trim()) {
+            return record.ticker.trim();
+          }
+          if (typeof record.name === 'string' && record.name.trim()) {
+            return record.name.trim();
+          }
+          if (typeof record.id === 'string' && record.id.trim()) {
+            return record.id.trim();
+          }
+        }
+        return String(entry);
+      });
+    const suffix = item.length > 3 ? ` (+${item.length - 3} more)` : '';
+    return `${labels.join(', ')}${suffix}`;
+  }
+  if (typeof item === 'object') {
+    const record = item as Record<string, unknown>;
+    if (typeof record.name === 'string' && record.name.trim()) {
+      return record.name.trim();
+    }
+    if (
+      typeof record.currency === 'string' &&
+      (typeof record.value === 'number' || typeof record.value === 'string')
+    ) {
+      return `${record.currency} ${record.value}`;
+    }
+    if (typeof record.id === 'string' && record.id.trim()) {
+      return record.id.trim();
+    }
+    return `${Object.keys(record).length} fields`;
+  }
+  return String(item);
 }
 
 function formatToolArguments(value: string | null): string {

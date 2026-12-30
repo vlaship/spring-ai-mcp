@@ -50,6 +50,17 @@ describe('MCP prompt chips', () => {
       clientName: 'Client One',
       investmentAmount: '50000',
     });
+    expect(
+      defaultMcpPromptArguments(samplePrompts[1]!, {
+        faId: 'FA02',
+        clientName: 'Client Two',
+        investmentAmount: '125000',
+      })
+    ).toEqual({
+      faId: 'FA02',
+      clientName: 'Client Two',
+      investmentAmount: '125000',
+    });
   });
 
   it('joins rendered prompt messages', () => {
@@ -66,7 +77,8 @@ describe('MCP prompt chips', () => {
     expect(host.hidden).toBe(false);
     const buttons = host.querySelectorAll<HTMLButtonElement>(`.${CSS_CLASSES.mcpPromptChip}`);
     expect(buttons).toHaveLength(2);
-    expect(buttons[0]!.textContent).toBe('list-all-clients');
+    expect(buttons[0]!.textContent).toBe('List all clients');
+    expect(buttons[0]!.dataset.promptName).toBe('list-all-clients');
     expect(buttons[0]!.disabled).toBe(false);
 
     buttons[1]!.click();

@@ -418,6 +418,7 @@ describe('ChatService Unit Tests', () => {
       const history = stateManager.getHistory('chat1');
       const errorMessage = history.find(msg => msg.role === 'system');
       expect(errorMessage?.content).toContain('Failed to send message: Failed to send message');
+      expect(history.some(msg => msg.role === 'user' && msg.content === 'test question')).toBe(false);
       
       consoleSpy.mockRestore();
     });
@@ -463,9 +464,14 @@ describe('ChatService Unit Tests', () => {
       const onDelta = vi.fn();
       await chatService.sendMessage('List accounts', onDelta);
 
-      expect(onDelta).toHaveBeenCalledWith('Calling `getAccountsByClient`…');
-      expect(onDelta).toHaveBeenCalledWith('Finished `getAccountsByClient` (12 ms)');
+      expect(onDelta).toHaveBeenCalledWith('');
       expect(onDelta).toHaveBeenCalledWith('Here are the accounts.');
+      const history = stateManager.getHistory('chat1');
+      const assistant = history.find((m) => m.role === 'assistant');
+      expect(assistant?.content).toBe('Here are the accounts.');
+      expect(assistant?.toolEvents).toEqual([
+        { phase: 'finished', name: 'getAccountsByClient', durationMs: 12 },
+      ]);
     });
 
     it('returns false from stopStreaming when idle', () => {

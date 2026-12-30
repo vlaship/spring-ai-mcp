@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  describeRejectedAttachments,
   filterAcceptedAttachments,
   renderAttachmentChips,
   resolveAttachmentMime,
@@ -46,5 +47,21 @@ describe('chat-attachments', () => {
     host.querySelector(`.${CSS_CLASSES.attachmentChipRemove}`)?.dispatchEvent(new Event('click'));
     expect(onRemove).toHaveBeenCalledWith(0);
     expect(document.getElementById('confirmation-card')).toBe(pendingCard);
+  });
+
+  it('describes rejected unsupported and overflow attachments', () => {
+    const existing = [namedFile('1.png', 'image/png'), namedFile('2.png', 'image/png')];
+    expect(describeRejectedAttachments(existing, [namedFile('3.pdf', '')], 3)).toBeNull();
+    expect(describeRejectedAttachments(existing, [namedFile('bad.txt', 'text/plain')], 3)).toContain('Only PNG');
+    expect(
+      describeRejectedAttachments(existing, [namedFile('3.pdf', ''), namedFile('4.png', '')], 3)
+    ).toContain('up to 3 files');
+    expect(
+      describeRejectedAttachments(
+        existing,
+        [namedFile('bad.txt', 'text/plain'), namedFile('3.pdf', ''), namedFile('4.png', '')],
+        3
+      )
+    ).toContain('Some files were skipped');
   });
 });

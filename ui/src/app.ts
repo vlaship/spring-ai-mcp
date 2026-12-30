@@ -5,15 +5,17 @@ import { chatService } from './chat-service.js';
 import { stateManager } from './state.js';
 import { themeManager } from './theme.js';
 import { ProposalBuilder } from './proposal-builder.js';
-import { DRAFT_CHAT_KEY, MAX_CHAT_ATTACHMENTS } from './constants.js';
+import { CSS_CLASSES, DRAFT_CHAT_KEY, MAX_CHAT_ATTACHMENTS } from './constants.js';
 import { ApiError, fetchChatTrace, fetchMcpPrompts, renderMcpPrompt } from './api.js';
 import {
+  describeRejectedAttachments,
   filterAcceptedAttachments,
   renderAttachmentChips,
 } from './chat-attachments.js';
 import {
   appendTranscript,
   applyMicAvailability,
+  getSpeechRecognitionCtor,
   VoiceInputController,
 } from './voice-input.js';
 import { canDownloadChatTrace, downloadChatTrace } from './chat-trace.js';
@@ -23,8 +25,11 @@ class App {
   private uiComponents!: ReturnType<typeof createUIComponents>;
   private mcpPrompts: readonly McpPromptSummary[] = [];
   private mcpPromptLoadToken = 0;
+  private isRenderingMcpPrompt = false;
   private pendingFiles: File[] = [];
   private voiceInput!: VoiceInputController;
+  private wasVoiceListening = false;
+  private proposalBuilder: ProposalBuilder | null = null;
 
   async initialize(): Promise<void> {
     try {
@@ -43,7 +48,19 @@ class App {
           );
           this.updateComposerState();
         },
-        () => this.updateComposerState()
+        () => {
+          const isListening = this.voiceInput.isListening();
+          if (isListening !== this.wasVoiceListening) {
+            this.wasVoiceListening = isListening;
+            this.announceLiveStatus(isListening ? 'Voice input started.' : 'Voice input stopped.');
+          }
+          this.updateComposerState();
+        },
+        getSpeechRecognitionCtor,
+        (errorMessage) => {
+          this.setChatNotice(errorMessage, 'error');
+          this.announceLiveStatus(errorMessage);
+        }
       );
 
       this.initializeTheme();
@@ -60,7 +77,7 @@ class App {
     if (!this.elements.proposalBuilder) {
       return;
     }
-    new ProposalBuilder(this.elements.proposalBuilder, {
+    this.proposalBuilder = new ProposalBuilder(this.elements.proposalBuilder, {
       getUserId: () => stateManager.getState().selectedUserId,
     });
   }
@@ -85,6 +102,7 @@ class App {
       this.stopVoiceInput();
       this.clearPendingFiles();
       stateManager.setSelectedUserId(userId);
+      this.proposalBuilder?.refresh();
       this.elements.newChatButton.disabled = !userId;
 
       if (userId) {
@@ -144,6 +162,7 @@ class App {
 
     this.elements.stopButton.addEventListener('click', () => {
       chatService.stopStreaming();
+      this.announceLiveStatus('Generation stopped.');
       this.updateComposerState();
     });
 
@@ -163,7 +182,99 @@ class App {
       this.toggleVoiceInput();
     });
 
+    this.elements.proposalDrawerToggle?.addEventListener('click', () => {
+      const isOpen =
+        this.elements.proposalBuilder?.classList.contains(CSS_CLASSES.proposalPanelOpen) ?? false;
+      this.setProposalDrawerOpen(!isOpen);
+    });
+
+    this.elements.proposalDrawerBackdrop?.addEventListener('click', () => {
+      this.setProposalDrawerOpen(false);
+      focusElement(this.elements.proposalDrawerToggle);
+    });
+
+    this.elements.proposalBuilder?.addEventListener('click', (event) => {
+      if ((event.target as HTMLElement).closest('#proposalDrawerClose')) {
+        this.setProposalDrawerOpen(false);
+        focusElement(this.elements.proposalDrawerToggle);
+      }
+    });
+
+    document.addEventListener('keydown', (event) => {
+      const panel = this.elements.proposalBuilder;
+      const isDrawerOpen = panel?.classList.contains(CSS_CLASSES.proposalPanelOpen) ?? false;
+      if (!isDrawerOpen || !panel) {
+        if (event.key === 'Escape' && chatService.isStreaming()) {
+          chatService.stopStreaming();
+          this.announceLiveStatus('Generation stopped.');
+          this.updateComposerState();
+        }
+        return;
+      }
+      if (event.key === 'Escape') {
+        this.setProposalDrawerOpen(false);
+        focusElement(this.elements.proposalDrawerToggle);
+        return;
+      }
+      if (event.key === 'Tab') {
+        const focusable = Array.from(
+          panel.querySelectorAll<HTMLElement>(
+            'a[href], summary, button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+        if (focusable.length === 0) {
+          return;
+        }
+        const first = focusable[0]!;
+        const last = focusable[focusable.length - 1]!;
+        if (!panel.contains(document.activeElement)) {
+          event.preventDefault();
+          focusElement(first);
+        } else if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          focusElement(last);
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          focusElement(first);
+        }
+      }
+    });
+
+    if (typeof window.matchMedia === 'function') {
+      const desktopQuery = window.matchMedia('(min-width: 1280px)');
+      desktopQuery.addEventListener('change', (event) => {
+        if (event.matches && this.elements.proposalBuilder?.classList.contains(CSS_CLASSES.proposalPanelOpen)) {
+          this.setProposalDrawerOpen(false);
+        }
+      });
+    }
+
     this.setupVoiceInputAvailability();
+  }
+
+  private setProposalDrawerOpen(open: boolean): void {
+    const panel = this.elements.proposalBuilder;
+    panel?.classList.toggle(CSS_CLASSES.proposalPanelOpen, open);
+    this.elements.proposalDrawerToggle?.setAttribute('aria-expanded', String(open));
+    if (this.elements.proposalDrawerBackdrop) {
+      this.elements.proposalDrawerBackdrop.hidden = !open;
+    }
+    document.body.style.overflow = open ? 'hidden' : '';
+    document.querySelector('.skip-link')?.toggleAttribute('inert', open);
+    document.querySelector('.sidebar')?.toggleAttribute('inert', open);
+    document.querySelector('.chat-panel')?.toggleAttribute('inert', open);
+    if (panel) {
+      if (open) {
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-modal', 'true');
+        const closeBtn = panel.querySelector<HTMLElement>('#proposalDrawerClose');
+        const faInput = panel.querySelector<HTMLElement>('#proposalFaId');
+        focusElement(closeBtn ?? faInput);
+      } else {
+        panel.removeAttribute('role');
+        panel.removeAttribute('aria-modal');
+      }
+    }
   }
 
   private setupVoiceInputAvailability(): void {
@@ -171,7 +282,12 @@ class App {
   }
 
   private addPendingFiles(files: readonly File[]): void {
+    const rejected = describeRejectedAttachments(this.pendingFiles, files);
     this.pendingFiles = filterAcceptedAttachments(this.pendingFiles, files);
+    if (rejected) {
+      this.setChatNotice(rejected, 'error');
+      this.announceLiveStatus(rejected);
+    }
     this.renderAttachmentChips();
     this.updateComposerState();
   }
@@ -203,6 +319,10 @@ class App {
 
   private async loadUsers(): Promise<void> {
     this.uiComponents.setUserSelectLoading(this.elements.userSelect);
+    if (this.elements.userLoadError) {
+      this.elements.userLoadError.hidden = true;
+      this.elements.userLoadError.textContent = '';
+    }
 
     try {
       await chatService.loadUsers();
@@ -211,6 +331,21 @@ class App {
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
       this.uiComponents.setUserSelectError(this.elements.userSelect, message);
+      if (this.elements.userLoadError) {
+        this.elements.userLoadError.innerHTML = '';
+        const text = document.createElement('span');
+        text.textContent = `Could not load advisors (${message}).`;
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'button button--secondary inline-alert__retry';
+        retry.textContent = 'Retry';
+        retry.addEventListener('click', () => {
+          void this.loadUsers();
+        });
+        this.elements.userLoadError.appendChild(text);
+        this.elements.userLoadError.appendChild(retry);
+        this.elements.userLoadError.hidden = false;
+      }
     }
   }
 
@@ -224,21 +359,23 @@ class App {
       this.uiComponents.renderChats(state.chats, activeChatId);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
-      this.uiComponents.renderChatPlaceholder(`Failed to load chats: ${message}`);
+      this.uiComponents.renderChatPlaceholder(`Failed to load chats: ${message}`, () => {
+        void this.loadChats(userId);
+      });
     }
   }
 
   private resetChatsView(): void {
     stateManager.setChats([]);
     this.elements.chatCount.textContent = '0';
-    this.uiComponents.renderChatPlaceholder('Choose a user to view their chats.');
+    this.uiComponents.renderChatPlaceholder('Choose an advisor to view their chats.');
   }
 
   private resetChatPanel(): void {
     chatService.stopStreaming();
     this.stopVoiceInput();
     this.clearPendingFiles();
-    this.elements.chatPanelTitle.textContent = 'Select a user to get started';
+    this.elements.chatPanelTitle.textContent = 'Select an advisor to get started';
     stateManager.setChatHistory(DRAFT_CHAT_KEY, []);
     stateManager.clearAllPendingAnimations();
     this.clearAllPendingToolCalls();
@@ -247,7 +384,7 @@ class App {
     this.clearAllCharts();
     this.clearMcpPromptChips();
     
-    this.renderActiveChat('Choose a user, then start a new chat or open an existing one.');
+    this.renderActiveChat('Choose an advisor, then start a new chat or open an existing one.');
     
     this.elements.messageInput.value = '';
     stateManager.setIsSending(false);
@@ -289,7 +426,8 @@ class App {
     const busy =
       !stateManager.getState().selectedUserId
       || stateManager.getState().isSending
-      || this.hasAwaitingToolCall();
+      || this.hasAwaitingToolCall()
+      || this.isRenderingMcpPrompt;
     this.uiComponents.renderMcpPromptChips(this.elements.mcpPromptChips, this.mcpPrompts, {
       disabled: busy,
       onSelect: (prompt) => {
@@ -300,11 +438,27 @@ class App {
 
   private async handleMcpPromptClick(prompt: McpPromptSummary): Promise<void> {
     const userId = stateManager.getState().selectedUserId;
-    if (!userId || stateManager.getState().isSending || this.hasAwaitingToolCall()) {
+    if (
+      !userId
+      || stateManager.getState().isSending
+      || this.hasAwaitingToolCall()
+      || this.isRenderingMcpPrompt
+    ) {
       return;
     }
+    this.isRenderingMcpPrompt = true;
+    this.renderMcpPromptChips();
     try {
-      const rendered = await renderMcpPrompt(userId, prompt.name, defaultMcpPromptArguments(prompt));
+      if (!chatService.canSendMessages()) {
+        this.beginNewChatSession();
+      }
+      const builderState = this.proposalBuilder?.getState();
+      const args = defaultMcpPromptArguments(prompt, {
+        faId: builderState?.faId ?? null,
+        clientName: builderState?.client?.name ?? null,
+        investmentAmount: builderState?.amountText ?? null,
+      });
+      const rendered = await renderMcpPrompt(userId, prompt.name, args);
       if (
         stateManager.getState().selectedUserId !== userId
         || stateManager.getState().isSending
@@ -316,24 +470,34 @@ class App {
       if (!text) {
         return;
       }
-      this.elements.messageInput.value = text;
+      const existing = this.elements.messageInput.value.trim();
+      this.elements.messageInput.value = existing ? `${existing}\n\n${text}` : text;
       this.elements.messageInput.dispatchEvent(new Event('input', { bubbles: true }));
+      const argPairs = Object.entries(args);
+      if (argPairs.length > 0) {
+        const summary = argPairs.map(([key, value]) => `${key}=${value}`).join(', ');
+        this.setChatNotice(`Inserted sample prompt (${summary}). Edit before sending.`, 'info');
+      }
       focusElement(this.elements.messageInput);
     } catch (error) {
       console.error('Failed to render MCP prompt:', error);
+      this.setChatNotice('Failed to render MCP prompt.');
+    } finally {
+      this.isRenderingMcpPrompt = false;
+      this.renderMcpPromptChips();
     }
   }
 
   private prepareChatPanelForUser(): void {
-    this.elements.chatPanelTitle.textContent = 'Pick a chat or start a new one';
-    this.renderActiveChat('Type a message to start a new chat or pick one on the left.');
-    this.updateComposerState();
+    this.beginNewChatSession();
   }
 
   private beginNewChatSession(): void {
     chatService.beginNewChatSession();
     this.stopVoiceInput();
     this.clearPendingFiles();
+    this.setChatNotice(null);
+    this.uiComponents.renderChats(stateManager.getState().chats, null);
     
     this.elements.chatPanelTitle.textContent = 'New conversation';
     this.elements.messageInput.value = '';
@@ -345,8 +509,10 @@ class App {
 
   private async selectExistingChat(chat: { chatId: string; title: string | null }): Promise<void> {
     this.stopVoiceInput();
+    this.setChatNotice(null);
     stateManager.setSelectedChatId(chat.chatId);
     stateManager.setIsComposingNewChat(false);
+    this.uiComponents.renderChats(stateManager.getState().chats, chat.chatId);
     this.elements.chatPanelTitle.textContent = chat.title || 'Untitled chat';
     
     const cachedHistory = stateManager.getHistory(chat.chatId);
@@ -364,6 +530,9 @@ class App {
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
       this.renderActiveChat(`Failed to load chat: ${message}`);
+      this.setChatNotice(`Failed to load chat: ${message}`, 'error', () => {
+        void this.selectExistingChat(chat);
+      });
     } finally {
       focusElement(this.elements.messageInput);
     }
@@ -384,12 +553,14 @@ class App {
     }
 
     this.stopVoiceInput();
+    this.setChatNotice(null);
     let historyKey = stateManager.getActiveHistoryKey();
     this.elements.messageInput.value = '';
     this.clearPendingFiles();
     
     let animationId: number | null = null;
 
+    this.announceLiveStatus('Assistant is responding.');
     try {
       // Start the sendMessage process (this adds user message and placeholder to state immediately)
       const sendPromise = chatService.sendMessage(
@@ -398,6 +569,20 @@ class App {
         () => {
           // Update historyKey in case it changed during streaming
           historyKey = stateManager.getActiveHistoryKey();
+          const activePendingId = stateManager.getState().pendingAssistantByChatId[historyKey];
+          const pendingMessage = activePendingId
+            ? stateManager.getHistory(historyKey).find((m) => m.id === activePendingId)
+            : undefined;
+          if (
+            pendingMessage &&
+            this.uiComponents.updateStreamingMessage(
+              pendingMessage.id,
+              pendingMessage.content,
+              pendingMessage.toolEvents
+            )
+          ) {
+            return;
+          }
           this.renderActiveChat();
         },
         // onComplete
@@ -407,11 +592,22 @@ class App {
           if (animationId !== null) {
             stateManager.stopPendingAnimation(animationId.toString());
           }
+          if (this.hasAwaitingToolCall()) {
+            this.announceLiveStatus('Approval required before saving. Review the pending action.');
+          } else {
+            this.announceLiveStatus('Assistant response complete.');
+          }
           this.renderActiveChat();
+          if (this.hasAwaitingToolCall()) {
+            focusElement(
+              this.elements.chatHistory.querySelector<HTMLElement>('.tool-confirmation h3')
+            );
+          }
           await chatService.refreshActiveChatMetadata();
           
-          // Update chat title if we have a new chat
+          // Update chat title and active sidebar highlight
           const updatedState = stateManager.getState();
+          this.uiComponents.renderChats(updatedState.chats, updatedState.selectedChatId);
           if (updatedState.selectedChatId) {
             const activeChat = updatedState.chats.find(
               (chat) => chat.chatId === updatedState.selectedChatId
@@ -441,6 +637,15 @@ class App {
 
     } catch (error) {
       console.error('Failed to send message:', error);
+      if (this.elements.messageInput.value.trim() === '' && question) {
+        this.elements.messageInput.value = question;
+      }
+      if (this.pendingFiles.length === 0 && files.length > 0) {
+        this.pendingFiles = [...files];
+        this.renderAttachmentChips();
+      }
+      this.setChatNotice('Could not send message. Your draft was restored.', 'error');
+      this.announceLiveStatus('Failed to send message. Draft restored.');
     } finally {
       this.renderActiveChat();
       this.updateComposerState();
@@ -491,6 +696,11 @@ class App {
     this.updateComposerState();
     await chatService.refreshActiveChatMetadata();
     this.renderChatListAndTitle();
+    if (this.hasAwaitingToolCall()) {
+      focusElement(this.elements.chatHistory.querySelector<HTMLElement>('.tool-confirmation h3'));
+    } else {
+      focusElement(this.elements.messageInput);
+    }
   }
 
   private renderChatListAndTitle(): void {
@@ -540,8 +750,15 @@ class App {
 
   private updateComposerState(): void {
     const state = stateManager.getState();
-    const canSend = chatService.canSendMessages() && !this.hasAwaitingToolCall();
+    const awaitingTool = this.hasAwaitingToolCall();
+    const canSend = chatService.canSendMessages() && !awaitingTool;
     const hasAttachments = this.pendingFiles.length > 0;
+    const pendingNotice = 'Approve or deny the pending action above to continue chatting.';
+    if (awaitingTool) {
+      this.setChatNotice(pendingNotice, 'info');
+    } else if (this.elements.chatNotice?.textContent === pendingNotice) {
+      this.setChatNotice(null);
+    }
     
     this.uiComponents.updateComposerState(
       this.elements.messageInput,
@@ -595,10 +812,72 @@ class App {
     } catch (error) {
       const message = error instanceof ApiError ? error.message : 'Failed to load chat trace';
       console.error('Failed to download chat trace:', message, error);
-      window.alert(`Failed to download chat trace: ${message}`);
+      this.setChatNotice(`Failed to download chat trace: ${message}`);
     } finally {
       this.updateTraceButtonState();
     }
+  }
+
+  private setChatNotice(
+    message: string | null,
+    variant: 'info' | 'error' = 'error',
+    onRetry?: () => void
+  ): void {
+    const notice = this.elements.chatNotice;
+    if (!notice) {
+      return;
+    }
+    notice.classList.toggle('inline-alert--info', variant === 'info' && Boolean(message));
+    notice.classList.toggle('inline-alert--error', variant === 'error' && Boolean(message));
+    const isError = Boolean(message) && variant === 'error';
+    notice.setAttribute('role', isError ? 'alert' : 'status');
+    notice.setAttribute('aria-live', isError ? 'assertive' : 'polite');
+    notice.replaceChildren();
+    if (message) {
+      const text = document.createElement('span');
+      text.textContent = message;
+      notice.appendChild(text);
+      if (onRetry || isError) {
+        const actions = document.createElement('span');
+        actions.className = 'inline-alert__actions';
+        if (onRetry) {
+          const retry = document.createElement('button');
+          retry.type = 'button';
+          retry.className = 'button button--secondary inline-alert__retry';
+          retry.textContent = 'Retry';
+          retry.addEventListener('click', onRetry);
+          actions.appendChild(retry);
+        }
+        if (isError) {
+          const dismiss = document.createElement('button');
+          dismiss.type = 'button';
+          dismiss.className = 'button button--secondary inline-alert__retry';
+          dismiss.textContent = '×';
+          dismiss.setAttribute('aria-label', 'Dismiss notice');
+          dismiss.addEventListener('click', () => {
+            this.setChatNotice(null);
+          });
+          actions.appendChild(dismiss);
+        }
+        notice.appendChild(actions);
+      }
+      notice.hidden = false;
+    } else {
+      notice.hidden = true;
+    }
+  }
+
+  private announceLiveStatus(message: string): void {
+    const live = this.elements.chatLiveStatus;
+    if (!live) {
+      return;
+    }
+    live.textContent = '';
+    queueMicrotask(() => {
+      if (this.elements.chatLiveStatus === live) {
+        live.textContent = message;
+      }
+    });
   }
 }
 
